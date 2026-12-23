@@ -1,0 +1,117 @@
+/* Shared look of the sorter pages. */
+main.page {
+	max-width: 44rem;
+	margin: 0 auto;
+	padding: 1.25rem 1rem 3rem;
+	font-family: system-ui, sans-serif;
+	line-height: 1.45;
+}
+main.page h2 {
+	margin: 1.6rem 0 0.4rem;
+	font-size: 1.1rem;
+}
+main.page table {
+	width: 100%;
+	border-collapse: collapse;
+	font-variant-numeric: tabular-nums;
+}
+main.page th,
+main.page td {
+	text-align: left;
+	padding: 0.3rem 0.4rem;
+	border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+	vertical-align: middle;
+}
+main.page td.num,
+main.page th.num {
+	text-align: right;
+}
+main.page button,
+main.page select,
+main.page input {
+	font: inherit;
+}
+main.page button {
+	padding: 0.5rem 0.9rem;
+	border-radius: 0.4rem;
+	border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+	background: color-mix(in srgb, currentColor 8%, transparent);
+	color: inherit;
+}
+main.page button.main {
+	background: #1f6feb;
+	border-color: #1f6feb;
+	color: #fff;
+	font-weight: 600;
+}
+main.page button:disabled {
+	opacity: 0.5;
+}
+main.page input[type='number'] {
+	width: 4.5rem;
+	padding: 0.2rem 0.3rem;
+}
+main.page select {
+	padding: 0.25rem;
+}
+main.page .row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+	align-items: center;
+	margin: 0.6rem 0;
+}
+main.page .note {
+	font-size: 0.9rem;
+	opacity: 0.8;
+}
+main.page .warn {
+	color: #b35900;
+	font-weight: 600;
+}
+main.page .bad {
+	color: #c62828;
+	font-weight: 700;
+}
+main.page .good {
+	color: #1a7f37;
+	font-weight: 700;
+}
+main.page nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem 1rem;
+	font-size: 0.95rem;
+	margin-bottom: 0.5rem;
+}
+main.page .stage {
+	position: relative;
+	margin: 0.5rem auto;
+	max-width: calc(70vh * var(--ratio, 0.75));
+	background: #223;
+	border-radius: 0.4rem;
+	overflow: hidden;
+}
+main.page .stage.hidden {
+	display: none;
+}
+main.page .stage video {
+	display: block;
+	width: 100%;
+}
+main.page .stage svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+main.page pre {
+	white-space: pre-wrap;
+	word-break: break-word;
+	font-size: 0.8rem;
+	background: color-mix(in srgb, currentColor 7%, transparent);
+	padding: 0.6rem;
+	border-radius: 0.4rem;
+	max-height: 16rem;
+	overflow: auto;
+}

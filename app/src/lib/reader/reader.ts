@@ -68,6 +68,11 @@ export interface ReadOptions {
 	 * the picture a quarter and search once more. Needs `accept`. Default: on.
 	 */
 	retryTurned?: boolean;
+	/**
+	 * The text is known to be the right way up (a strip cut out of a docked card). Lines are then
+	 * not tried the other way up, which halves the work when nothing is found.
+	 */
+	upright?: boolean;
 }
 
 export interface ReadResult {
@@ -453,7 +458,7 @@ export async function readPicture(pic: Picture, models: Models, options: ReadOpt
 }
 
 async function readOnce(pic: Picture, models: Models, options: ReadOptions): Promise<ReadResult> {
-	const { detSide = 1440, accept, rank } = options;
+	const { detSide = 1440, accept, rank, upright = false } = options;
 	const now = () => performance.now();
 
 	const t0 = now();
@@ -477,7 +482,7 @@ async function readOnce(pic: Picture, models: Models, options: ReadOptions): Pro
 	// A slanted rectangle does not say which way up its text is, so with `accept` every box is a
 	// candidate twice: as found, and the other way up. Candidates are read in `rank` order (without
 	// `rank`: all as found first) until one is accepted.
-	const candidates = boxes.flatMap((box) => (accept ? [false, true] : [false]).map((flip) => ({ box, flip })));
+	const candidates = boxes.flatMap((box) => (accept && !upright ? [false, true] : [false]).map((flip) => ({ box, flip })));
 	const key = (c: { box: Box; flip: boolean }) =>
 		rank ? rank(c.box, c.flip, pic.width, pic.height) : c.flip ? 1 : 0;
 	candidates.sort((a, b) => key(a) - key(b));

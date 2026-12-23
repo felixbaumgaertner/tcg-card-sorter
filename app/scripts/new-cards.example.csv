@@ -1,0 +1,9 @@
+# Example for scripts/merge-cards.mjs. The names and numbers here are made up.
+code,name,type,rarity,domains,supertype,variant,set_name,published
+LGC 001/240,Example Recruit,Unit,Common,Fury,,,Legacy,2027-01-29
+LGC 002/240,Example Spell,Spell,Uncommon,Calm/Mind,,,,
+LGC 002a/240,Example Spell,Spell,Uncommon,Calm/Mind,,,,
+LGC 241/240,Example Legend,Legend,Showcase,Body/Order,,,,
+LGC 241*/240,Example Legend,Legend,Showcase,Body/Order,,,,
+LGC R01,Example Rune,Rune,Common,Fury,Basic,,,
+LGC 200/240,"Example, the Battlefield",Battlefield,Rare,,,,,

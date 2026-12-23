@@ -14,8 +14,15 @@
 
 <main>
 	<h1>Card Sorter</h1>
-	<p>Project skeleton. Nothing sorts yet.</p>
-	<p><a href={resolve('/ocr-test')}>Reader test: can this phone read a card's code?</a></p>
+	<p>The phone side of the sorter. No machine is needed for any of these pages.</p>
+	<ul>
+		<li><a href={resolve('/probe')}>What this phone can do</a>: camera, light, graphics chip, Bluetooth</li>
+		<li><a href={resolve('/sort')}>Sort tables</a>: which card goes to which drawer</li>
+		<li><a href={resolve('/arm')}>Arm set-up</a>: find the phone's height, phone light on against off, all results as one text</li>
+		<li><a href={resolve('/dock')}>Dock reader</a>: set up with the paper template, read cards, test table</li>
+		<li><a href={resolve('/run')}>Sorting run</a>: the whole loop with the machine over Bluetooth, or a pretend machine</li>
+		<li><a href={resolve('/ocr-test')}>Free reader test</a>: phone held by hand over a card</li>
+	</ul>
 	<p>The built-in card list is loaded:</p>
 	<table>
 		<thead>

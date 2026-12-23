@@ -1,0 +1,103 @@
+// What the pages keep in the browser between visits: the sort tables and the dock's set-up.
+// Nothing leaves the device.
+import { CARD, PLATFORM, type Dock, type GeometrySettings, defaultGeometry } from './reader/geometry';
+import { defaultDock, type DockSettings } from './reader/dock';
+import { defaultSettings, type Mode, type Settings } from './sort/planner';
+
+function read<T>(key: string): T | null {
+	try {
+		const text = localStorage.getItem(key);
+		return text ? (JSON.parse(text) as T) : null;
+	} catch {
+		return null;
+	}
+}
+
+// --- sort tables --------------------------------------------------------------------------------
+
+const SORT_KEY = 'sort-settings-v1';
+
+/** JSON has no "infinity"; the open-ended value row is stored as null. */
+export function loadSort(): { mode: Mode; settings: Settings } {
+	const saved = read<{ mode: Mode; settings: Settings }>(SORT_KEY);
+	const fresh = defaultSettings();
+	if (!saved?.settings) return { mode: 'domain', settings: fresh };
+	const settings = { ...fresh, ...saved.settings };
+	settings.value = { ...fresh.value, ...saved.settings.value };
+	settings.value.rows = settings.value.rows.map((r) => ({ ...r, below: r.below ?? Infinity }));
+	settings.setnum = { ...fresh.setnum, ...saved.settings.setnum };
+	return { mode: saved.mode ?? 'domain', settings };
+}
+
+export function saveSort(mode: Mode, settings: Settings): void {
+	localStorage.setItem(SORT_KEY, JSON.stringify({ mode, settings }));
+}
+
+// --- dock set-up --------------------------------------------------------------------------------
+
+const DOCK_KEY = 'dock-setup-v1';
+
+export interface DockSetup {
+	/** Platform mm to picture pixels, for a picture of `width` × `height`. */
+	toPicture: number[];
+	width: number;
+	height: number;
+	pxPerMm: number;
+	/** Colour of the empty platform, if it was taken. */
+	empty: [number, number, number] | null;
+	dock: DockSettings;
+	geometry: GeometrySettings;
+}
+
+export function loadDock(): DockSetup | null {
+	const saved = read<DockSetup>(DOCK_KEY);
+	if (!saved?.toPicture || saved.toPicture.length !== 9) return null;
+	return { ...saved, dock: { ...defaultDock, ...saved.dock }, geometry: { ...defaultGeometry, ...saved.geometry } };
+}
+
+export function saveDock(setup: DockSetup): void {
+	// `known` is a function and stays out.
+	const { known: _known, ...dock } = setup.dock;
+	localStorage.setItem(DOCK_KEY, JSON.stringify({ ...setup, dock }));
+}
+
+/** The dock for a camera picture of this size. */
+export function dockFor(setup: DockSetup, width: number, height: number): Dock {
+	const sx = width / setup.width;
+	const sy = height / setup.height;
+	const m = setup.toPicture;
+	return { platform: PLATFORM, card: CARD, toPicture: [m[0] * sx, m[1] * sx, m[2] * sx, m[3] * sy, m[4] * sy, m[5] * sy, m[6], m[7], m[8]] };
+}
+
+// --- full order by set and number (several passes) -------------------------------------------------
+
+export interface OrderSetup {
+	/** Sets in the wanted order. */
+	sets: string[];
+	/** The piles are turned over (or otherwise fed in reverse) between passes. */
+	reversing: boolean;
+	/**
+	 * Card ids of the collection, in the wanted order, fixed before pass 1 (from a session log).
+	 * Null: the whole card list of the chosen sets is numbered. It must not change between passes.
+	 */
+	frozen: string[] | null;
+}
+
+const ORDER_KEY = 'order-setup-v1';
+
+export function loadOrder(allSets: string[]): OrderSetup {
+	try {
+		const saved = JSON.parse(localStorage.getItem(ORDER_KEY) ?? 'null') as OrderSetup | null;
+		if (saved && Array.isArray(saved.sets)) {
+			const sets = saved.sets.filter((s) => allSets.includes(s));
+			if (sets.length) return { sets, reversing: !!saved.reversing, frozen: Array.isArray(saved.frozen) && saved.frozen.length ? saved.frozen : null };
+		}
+	} catch {
+		/* defaults */
+	}
+	return { sets: [...allSets], reversing: false, frozen: null };
+}
+
+export function saveOrder(setup: OrderSetup): void {
+	localStorage.setItem(ORDER_KEY, JSON.stringify(setup));
+}
