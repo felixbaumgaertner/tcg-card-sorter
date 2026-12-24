@@ -1,0 +1,133 @@
+WHAT THE FIRMWARE MUST OFFER FOR AN iPHONE (and for the page's Wi-Fi link)
+Written 2026-12-24 by the page side. Nothing here is built in firmware/ yet. The page side is
+app/src/lib/link/ws.ts (class WsLink) and choose.ts; both are tested on a PC only
+(src/lib/link/ws.test.ts, choose.test.ts), never against a board or an iPhone.
+
+0. WAY 1 NEEDS NOTHING FROM THE FIRMWARE
+   An iPhone with a helper app (the browser "Bluefy", or a Safari extension that adds Web
+   Bluetooth) uses the Bluetooth link that exists (firmware/src/ble.cpp, Nordic UART service).
+   Two wishes only, both already true according to firmware/README.md; please keep them:
+     - the service 6E400001-... stays in the advertising packet (the helper apps filter by it);
+     - no Bluetooth bonding / system pairing window; the 6-digit `pair <code>` line stays the guard.
+   Everything below is for way 2 (Wi-Fi), a new sibling of ble.cpp, say wifi_link.cpp/.h.
+
+1. ENDPOINT
+   - A WebSocket server (RFC 6455), path exactly  /ws , text messages.
+   - For an iPhone: wss:// (TLS) on port 443, with a certificate for a real DNS name that the
+     phone trusts (section 6). Safari refuses ws:// from an https page, with no setting.
+   - For Chrome 147+ on Android and for the bench: plain ws:// on port 80, same path. Chrome asks
+     the owner once ("devices on your local network"); it only allows an IP number of the own
+     network or a name ending in .local, so mDNS name  cardsorter-XXXX.local  is wished.
+   - No sub-protocol, no extensions (no permessage-deflate), no cookies, no query string.
+   - Every other path: 404. No web page is served by the board (a page loaded with http has no
+     camera on any phone, so there is no use for one).
+   - One phone at a time, as on Bluetooth: a second connection is refused with HTTP 503 before
+     the upgrade, or accepted and closed at once with close code 1013.
+   - Origin header: log it; do not refuse on it (the pairing code is the guard, and the page's
+     address changes between GitHub Pages, localhost and a helper browser).
+
+2. FRAMING (the same lines as on Bluetooth and USB)
+   - Board to phone: text messages, UTF-8. Every console line ends with "\n" ("\r\n" is also
+     taken). One message may hold several lines; a line may be cut over two messages (the page
+     joins at the new-line signs, exactly as for Bluetooth packets). Best: one line = one
+     message. Binary messages are read the same way but text is preferred.
+   - Phone to board: one text message per command, "<command>\n". The page never sends more
+     than one command per message, but the board should cut at "\n" and not rely on it.
+     Limit as on Bluetooth: a command longer than 126 characters is dropped whole.
+   - Same wording as on Bluetooth for every protocol line, INCLUDING the lost-lines note:
+     "(Bluetooth: N lines lost, the phone took them too slowly)". The page's parser looks for
+     exactly that text; if the word must change, tell the page side first.
+   - Same send order as on Bluetooth: the protocol lines (card ready, card done, card undone,
+     count:, PAUSED, CHECK drawer, Run finished, to: card, paired, LOCKED, pair: wrong,
+     DRAWER FULL) from their own buffer first. The 1 ms control loop must never wait for the
+     socket; reuse BleTx / LineRing from ble_logic.h with "packet size" = one line.
+   - Commands that came this way are shown on USB as  [wifi] <command>.
+
+3. HEARTBEAT (new, Wi-Fi only)
+   A dead Wi-Fi line tells the browser nothing for minutes, and a browser cannot send
+   WebSocket pings. So:
+   - Board to phone: when nothing was sent for 2 s, send a text message that is just "\n".
+     The page drops empty lines. After it has seen the first one on a connection, the page
+     calls the link lost when NOTHING arrived for 7 s (WsOptions.silenceMs). A board that never
+     sends an empty line is never called lost for silence, so this can be added later.
+   - Board side: send a WebSocket PING every 2 s (browsers answer PONG by themselves). No PONG
+     and no other message for 6 s = connection lost: close the socket and do exactly what
+     ble.cpp does on a lost phone (finish the card in work, pause level, rollers off, line
+     "PAUSED ...: The Bluetooth connection to the phone was lost." - the same words are fine,
+     the page only reads "PAUSED").
+   - iPhones cut a socket within seconds when the page goes to the background or the screen
+     locks. That is a lost connection like any other.
+
+4. PAIRING GUARD (the same guard as ble_logic.h BleGuard, not a second one)
+   - First line after EVERY connect: `pair <6 digits>`. Answers `paired`, `pair: wrong code ...`,
+     `LOCKED...` with the existing wording. Before `paired` only `pair` and `stop` do anything
+     and the phone gets none of the console text.
+   - The SAME code as Bluetooth, the SAME counter of wrong codes and the SAME doubling lock-out,
+     counted over both radios together (otherwise Wi-Fi gives fresh tries).
+   - Not paired within 30 s: send `LOCKED: not paired in time, connection ended`, then close.
+   - `ble_guard 0` must NOT switch the guard off for Wi-Fi when the board is in a home network:
+     wish a separate setting `wifi_guard` that cannot be 0 unless the board is its own access
+     point with a WPA2 password.
+   - wss:// keeps the code from being read off the air. On plain ws:// in a WPA2 network every
+     device in that network could read it: say so in the README.
+   - Bench-only commands refused over Bluetooth (`servo cal`, `ble newcode`, ...) are refused
+     here too.
+
+5. WHAT THE PAGE DOES ON RECONNECT (for testing against it)
+   open: connect, give up after 5 s without an answer. reconnect(): up to 3 tries, 0.7 s apart,
+   new socket each time, the old one is closed first. Then `pair <code>`, and after `paired`
+   the run sends `count` and `status` as on Bluetooth. Nothing else differs from Bluetooth.
+
+6. THE CERTIFICATE (the honest cost of way 2)
+   - Safari needs wss:// with a certificate chain to a public authority, made out to a DNS
+     name. A certificate for a bare IP number of a home network does not exist; a self-made
+     authority would have to be installed and trusted by hand on every iPhone.
+   - So: an own domain (about 10 EUR a year), a name like sorter.<domain> whose public A record
+     is the board's address in the home network (fixed in the router) or 192.168.4.1 for the
+     board's own access point. Certificate from Let's Encrypt by DNS challenge, fetched on
+     another machine (the owner's server) and pushed to the board together with its private
+     key, or fetched by the board itself (ACME client + DNS API token on the board).
+   - Lifetime: 90 days today; Let's Encrypt goes to 64 days on 2027-02-10 and 45 days on
+     2028-02-16. The board therefore needs internet (or a push from the server) about once a
+     month, for ever. A board that sat in a drawer for two months has a dead certificate and
+     the iPhone cannot connect until it was renewed.
+   - Settings wished: `wifi 0|1` (read at power-on, like `ble`), `wifi_ssid`, `wifi_pass`,
+     `wifi_ap 0|1`; console `wifi` (state, address, name, certificate's last day), and a way to
+     load certificate + key over USB serial.
+   - Router: German Fritz!Boxes drop DNS answers that point into the home network ("DNS
+     rebind protection"); the name must be entered as an exception in the Fritz!Box. Not
+     checked on a Fritz!Box by us.
+   - Board's own access point without internet: the board must answer DNS itself for its name
+     (192.168.4.1), and the iPhone asks "use this Wi-Fi without internet?" and may leave it
+     for mobile data. Not tried.
+   - Memory: Bluetooth (NimBLE) + Wi-Fi + a TLS server together are tight on an ESP32-WROOM-32
+     (a TLS session costs about 40 kB RAM and 1 to 2 s to connect). Plan one radio per start:
+     `ble 1` or `wifi 1`, not both. The platform is arduino-esp32 2.0.x: esp_https_server
+     (esp-idf component, usable from Arduino) has WebSocket support if CONFIG_HTTPD_WS_SUPPORT
+     is on in the SDK build; check that first, it decides the library.
+
+7. NOT ASKED FOR (looked at and put aside)
+   - WebTransport with a self-signed certificate named by its hash: Safari has it since 26.4,
+     but it needs HTTP/3 (QUIC) on the ESP32 (no known library) and a certificate of at most
+     14 days whose hash must reach the page somehow.
+   - WebRTC data channel (Espressif esp_peer): works without a certificate, but offer and
+     answer must first travel between page and board by another path (typed, QR code), at
+     every connect.
+   - A relay server on the internet: works in plain Safari, but is not local.
+
+SOURCES (all read 2026-12-24)
+   WebKit bug 101034, Web Bluetooth: closed "won't fix" 2019-11-20 (page changed 2025-12-29).
+   Mozilla, 2026-11-20: no browser with an own engine has shipped on iOS in the EU.
+   App Store (DE), Bluefy: free, iOS 12+, version 3.9.3; camera since 3.3.3 (2021-09-01).
+     Whether Bluefy keeps a page offline (service worker): NOT confirmed.
+   App Store (DE), Safari extension for Web Bluetooth (id 6761301368): free, iOS 18+ per the
+     listing, very new and without ratings; does not work in a page started from the home screen.
+   Chrome Local Network Access: prompt since Chrome 142 (blog 2025-06-09, changed 2025-09-29);
+     WebSocket covered from Chrome 147, desktop and Android (intent to ship 2026-02-19).
+   WebKit bug 250607 (Local Network Access): open, nobody assigned (2026-07-21). WebKit bug
+     171934 (localhost from https): open (2026-08-19). So Safari blocks ws:// and http:// to
+     the board from an https page; this is concluded from the open bugs, Apple says nothing.
+   Let's Encrypt, 2025-12-02, "From 90 to 45": the dates in section 6.
+   MDN browser-compat-data 8.1.14 (2026-12-17): WebTransport and serverCertificateHashes in
+     Safari 26.4; WebGPU in Safari 26; getUserMedia needs a secure context.
+   Espressif component registry, esp_peer 1.6.1 (undated page): data channels, no signalling.
