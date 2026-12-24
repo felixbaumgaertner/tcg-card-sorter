@@ -10,17 +10,19 @@
 	import type { MachineLink } from '../../lib/link/link';
 	import { MockMachine } from '../../lib/link/mock';
 	import { SerialLink } from '../../lib/link/serial';
-	import { grab, loadModels, setLight, startCamera, stopCamera, type Camera } from '../../lib/reader/browser';
-	import { readDock } from '../../lib/reader/dock';
+	import { grab, loadModels, selfTestNote, setLight, setZoom, startCamera, stopCamera, usedEngine, type Camera } from '../../lib/reader/browser';
+	import { readDock, readNameZone, type Turn } from '../../lib/reader/dock';
+	import { nameWitness, secondOpinion } from '../../lib/reader/name';
+	import { running } from '../../lib/running.svelte';
 	import { nextFrame } from '../../lib/reader/frames';
 	import { checkTopView, topView } from '../../lib/reader/geometry';
-	import { addRow, drawerContents, drawerStates, emptyDrawer, emptyInventory, isFull, toCsv, totalValue, type Inventory } from '../../lib/run/inventory';
+	import { addRow, drawerContents, drawerStates, emptyDrawer, emptyInventory, isFull, moveRow, takeBack, toCsv, totalValue, type Inventory, type LogRow } from '../../lib/run/inventory';
 	import { agreeingLook, defaultRun, SortRun, type Entry, type Look } from '../../lib/run/session';
 	import { buildSim, type Sim } from '../../lib/run/simulate';
 	import { sets } from '../../lib/cards';
 	import { drawerInPass, gathering, goalOrder, places, planPasses } from '../../lib/sort/passes';
 	import { MODES, planCard, problems, sortDrawers, type Mode, type Plan, type Prices } from '../../lib/sort/planner';
-	import { dockFor, loadDock, loadOrder, loadSort, saveOrder, saveSort } from '../../lib/store';
+	import { dockFor, loadDock, loadOrder, loadRun, loadSort, saveOrder, saveRun, saveSort } from '../../lib/store';
 
 	const prices = sample as Prices;
 	const sort = loadSort();
@@ -30,8 +32,11 @@
 
 	// Full order by set and number: pass 0 = not used (the tables of the sort page apply).
 	const order = loadOrder(sets.map((x) => x.id));
-	let orderPass = $state(0);
+	// M9: the pass and the other run settings outlive a reload; a pass back at 0 would sort by the tables.
+	const kept = loadRun();
+	let orderPass = $state(sort.mode === 'setnum' ? kept.orderPass : 0);
 	let frozen = $state(order.frozen);
+	let frozenFrom = $state(order.frozenFrom ?? 'log');
 	const orderPlan = $derived.by(() => {
 		const drawers = sortDrawers(sort.settings);
 		return drawers.length >= 2 ? planPasses(frozen ?? goalOrder(cards, order.sets).map((c) => c.id), drawers, order.reversing) : null;
@@ -50,8 +55,15 @@
 	function freeze() {
 		const own = new Set(inventory.log.map((r) => r.id).filter(Boolean));
 		frozen = goalOrder(cards, order.sets).map((c) => c.id).filter((id) => own.has(id));
-		saveOrder({ ...order, frozen: $state.snapshot(frozen) });
+		frozenFrom = 'log';
+		saveOrder({ ...order, frozen: $state.snapshot(frozen), frozenFrom });
 		orderPass = 0;
+	}
+	/** Pass 1 without a fixed numbering: the whole list as it is now is fixed, so that a new card list between passes cannot shift the piles. */
+	function freezeList() {
+		frozen = goalOrder(cards, order.sets).map((c) => c.id);
+		frozenFrom = 'list';
+		saveOrder({ ...order, frozen: $state.snapshot(frozen), frozenFrom });
 	}
 	function unfreeze() {
 		frozen = null;
@@ -68,8 +80,13 @@
 	let linkKind = $state<LinkKind>(simSeed === null && BleLink.available() ? 'ble' : 'mock');
 	let eyes = $state<'camera' | 'pretend'>(setup && simSeed === null ? 'camera' : 'pretend');
 	let count = $state(simSeed === null ? 0 : Number(query.get('cards')) || 500);
-	let onFault = $state<'stop' | 'reject'>('stop');
-	let twice = $state(true);
+	let onFault = $state<'stop' | 'reject'>(kept.onFault);
+	let twice = $state(kept.twice);
+	let nameCheck = $state(kept.nameCheck);
+	let strict = $state(kept.strict);
+	$effect(() => {
+		if (simSeed === null) saveRun({ onFault, twice, nameCheck, strict, orderPass });
+	});
 	let pretendUnread = $state(5);
 	let pairCode = $state(simSeed === null ? (localStorage.getItem('pair-code') ?? '') : '471100');
 
@@ -90,9 +107,12 @@
 			linkLost: run.linkLost,
 			locked: run.locked,
 			needsHome: run.needsHome,
+			needsLevel: run.needsLevel,
 			pausing: run.pausing,
 			lastOther: run.lastOther,
 			boardCount: run.boardCount,
+			drift: run.drift,
+			boardPaused: run.boardPaused,
 			linesLost: run.linesLost,
 			last: last ? { ...last } : null,
 			summary: run.summary(),
@@ -102,6 +122,11 @@
 		};
 	});
 	const going = $derived(view !== null && ['feeding', 'looking', 'moving'].includes(view.state));
+	// No "new version: reload now" while a run is going or paused.
+	$effect(() => {
+		running.on = view !== null && view.state !== 'idle' && view.state !== 'finished';
+		return () => (running.on = false);
+	});
 
 	// --- what lies where -----------------------------------------------------------------------------
 
@@ -116,7 +141,29 @@
 		return emptyInventory();
 	}
 	let inventory = $state<Inventory>(simSeed === null ? loadInventory() : emptyInventory());
-	const keepInventory = () => simSeed === null && localStorage.setItem(INVENTORY_KEY, JSON.stringify(inventory));
+	// M8: the log grows with every card; it is written at most every 2 s, at once when the run
+	// stands or the page is hidden, and a full store is said instead of breaking the run.
+	let storeError = $state<string | null>(null);
+	let writeTimer: ReturnType<typeof setTimeout> | null = null;
+	function writeInventory() {
+		if (writeTimer) clearTimeout(writeTimer);
+		writeTimer = null;
+		if (simSeed !== null) return;
+		try {
+			localStorage.setItem(INVENTORY_KEY, JSON.stringify(inventory));
+			storeError = null;
+		} catch (e) {
+			storeError = `The session log could not be stored on this device (${e instanceof Error ? e.name : 'error'}). It is complete in this page: download the CSV before closing it.`;
+		}
+	}
+	function keepInventory(now = false) {
+		if (simSeed !== null) return;
+		if (now || !run || !['feeding', 'looking', 'moving'].includes(run.state)) return writeInventory();
+		writeTimer ??= setTimeout(writeInventory, 2000);
+	}
+	const onHide = () => document.visibilityState === 'hidden' && writeInventory();
+	document.addEventListener('visibilitychange', onHide);
+	window.addEventListener('pagehide', writeInventory);
 	const capacity = $derived(simSeed === null ? sort.settings.capacity : new Array<number>(10).fill(0));
 	const tiles = $derived(drawerStates(inventory, capacity));
 	const worth = $derived(totalValue(inventory));
@@ -125,14 +172,25 @@
 	let copied = $state(false);
 
 	/** Cards the board has confirmed go into the inventory, once each. */
-	let booked = new Set<Entry>();
+	let booked = new Map<Entry, LogRow>();
 	function book() {
 		if (!run) return;
 		let added = false;
 		for (const e of run.entries) {
-			if (e.doneSlot === null || booked.has(e)) continue;
-			booked.add(e);
-			addRow(inventory, {
+			const row = booked.get(e);
+			if (row) {
+				// L4, H3: the board's later word on a card that is already in the log.
+				if (e.doneSlot === null && e.undone && !row.check.includes('count taken back')) {
+					takeBack(inventory, row, 'count taken back by the machine: the card slid back onto the platform');
+					added = true;
+				} else if (e.doneSlot !== null && e.doneSlot !== row.drawer) {
+					moveRow(inventory, row, e.doneSlot);
+					added = true;
+				}
+				continue;
+			}
+			if (e.doneSlot === null) continue;
+			const fresh: LogRow = {
 				time: e.time,
 				code: e.code ?? '',
 				id: e.id ?? '',
@@ -142,28 +200,40 @@
 				price: e.id ? (prices.eur[e.id] ?? null) : null,
 				ms: e.lookMs,
 				check: e.check ?? ''
-			});
+			};
+			addRow(inventory, fresh);
+			// The row as the page's state holds it (a proxy), so that later corrections find it.
+			booked.set(e, inventory.log.at(-1)!);
 			added = true;
 		}
 		if (added) keepInventory();
 	}
+	/** `status` was asked on this connection (it tells of a paused run this page does not know). */
+	let statusAsked = false;
 	function changed() {
 		book();
 		if (run?.refusedCode && simSeed === null) localStorage.removeItem('pair-code');
+		if (run?.paired && !statusAsked && simSeed === null) {
+			statusAsked = true;
+			void run.askStatus();
+		}
+		// The run stands: nothing may be left unwritten.
+		if (writeTimer && run && !['feeding', 'looking', 'moving'].includes(run.state)) writeInventory();
 		beat++;
 	}
 	function emptied(drawer: number) {
 		emptyDrawer(inventory, drawer);
-		keepInventory();
+		keepInventory(true);
 	}
 	function emptiedAll() {
 		for (let d = 1; d <= 10; d++) emptyDrawer(inventory, d);
-		keepInventory();
+		keepInventory(true);
 	}
 	function clearSession() {
 		if (!confirm('Forget the whole session log and all drawer counts?')) return;
 		inventory = emptyInventory();
-		keepInventory();
+		booked = new Map();
+		keepInventory(true);
 	}
 	function download() {
 		const url = URL.createObjectURL(new Blob([toCsv(inventory.log)], { type: 'text/csv' }));
@@ -183,6 +253,8 @@
 
 	let video = $state<HTMLVideoElement | null>(null);
 	let camera = $state<Camera | null>(null);
+	/** What the text reader runs on and what its self-test read. */
+	let reader = $state('');
 	const known = (code: PrintedCode) => cardByPrint(code.set, code.number, code.total) !== undefined;
 
 	/** A 48 × 64 grey copy of the picture: two of them tell whether the picture moved (the arm swings after a servo step). */
@@ -197,27 +269,55 @@
 		return out;
 	}
 
+	/** The last look that named a card: its picture, for the name check. */
+	let lastRead: { pic: ImageData; turn: Turn | null; weakest: number } | null = null;
+	let looks = 0;
+
 	/** One look through the camera: does the card lie right, and what is it. */
 	async function cameraLook(): Promise<Look> {
 		if (!setup || !camera || !video) throw new Error('camera or dock set-up missing');
 		const models = await loadModels();
 		const t0 = performance.now();
-		// Never an old picture: a stalled camera would show the previous card.
-		await nextFrame(video);
+		// Never an old picture: only one the camera took after this look began (H6).
+		await nextFrame(video, 1500, t0);
 		const pic = grab(video);
+		// M6: a picture of another shape than at set-up (phone turned, other camera) would put every strip in the wrong place.
+		if (Math.abs(pic.width / pic.height - setup.width / setup.height) > 0.01) throw new Error(`the picture is ${pic.width}×${pic.height}, the dock was set up at ${setup.width}×${setup.height}: set up the dock reader again`);
 		const thumb = small(pic);
 		const dock = dockFor(setup, pic.width, pic.height);
 		const geometry = setup.empty ? checkTopView(topView(pic, dock, setup.geometry), dock, setup.empty, setup.geometry) : null;
 		if (geometry && !geometry.ok) return { code: null, card: null, faults: geometry.faults, ms: performance.now() - t0, thumb };
-		const found = await readDock(pic, dock, models, { ...setup.dock, known });
+		// H4: only the strips, never a search of the whole picture (it could find another card's code).
+		// H2: every other look cuts the strips differently, so two looks that agree are two readings.
+		const found = await readDock(pic, dock, models, { ...setup.dock, fallback: false, known, variant: looks++ % 2 ? 1 : 0 });
 		const c = found.code;
+		const card = c ? (cardByPrint(c.set, c.number, c.total) ?? null) : null;
+		if (card) lastRead = { pic, turn: found.turn, weakest: found.weakest };
 		return {
 			code: c ? `${c.set} ${c.number}${c.total ? `/${c.total}` : ''}` : null,
-			card: c ? (cardByPrint(c.set, c.number, c.total) ?? null) : null,
+			card,
 			faults: geometry ? [] : null,
 			ms: performance.now() - t0,
-			thumb
+			thumb,
+			why: found.why ?? undefined
 		};
+	}
+
+	/** After the code: the name on the card and, in "strict", the certainty of the digits have the last word. */
+	async function lastWord(look: Look, wanted: () => boolean): Promise<Look> {
+		if (!look.card || eyes !== 'camera' || !setup || !lastRead || (!nameCheck && !strict)) return look;
+		const refuse = (why: string): Look => ({ ...look, card: null, why });
+		const t0 = performance.now();
+		let witness = null;
+		if (nameCheck && lastRead.turn !== null) {
+			// Skipping the check would switch it off without a word; out of time counts as unread.
+			if (!wanted()) return refuse('no time left to check the name');
+			const dock = dockFor(setup, lastRead.pic.width, lastRead.pic.height);
+			const zone = await readNameZone(lastRead.pic, dock, await loadModels(), setup.dock, lastRead.turn);
+			witness = nameWitness(zone.lines.map((l) => l.text), look.card, cards);
+		}
+		const no = secondOpinion(look.card, lastRead.weakest, witness, { strict });
+		return no ? refuse(no) : { ...look, ms: look.ms + performance.now() - t0 };
 	}
 
 	/** No camera: a random card of the list, now and then unread. For trying the page on a computer. */
@@ -259,7 +359,7 @@
 		if (simSeed === null && linkKind !== 'mock' && eyes === 'pretend' && !confirm('Pretend camera with the real machine: the cards will go to RANDOM drawers. Only for trying the machine. Go on?')) return;
 		busy = true;
 		try {
-			booked = new Set();
+			booked = new Map();
 			if (simSeed !== null) {
 				sim = buildSim({ cards: count, seed: simSeed, list: cards, mode, settings: sort.settings, prices, personMs: null, changed, pairCode: '471100' });
 				(window as unknown as { __sim: Sim }).__sim = sim;
@@ -272,7 +372,8 @@
 				run = new SortRun(
 					link,
 					{
-						look: () => (twice ? agreeingLook(once) : once()),
+						// M10: `wanted` ends a look whose card is gone or whose time is up.
+						look: async (wanted) => lastWord(await (twice ? agreeingLook(once, 8, undefined, wanted) : once()), wanted),
 						plan: planFor,
 						full: (drawer) => isFull(inventory, sort.settings.capacity, drawer),
 						changed
@@ -281,17 +382,29 @@
 				);
 				await link.open();
 			}
-			connected = true;
-			homed = false;
-			await sendCode();
-			void stayAwake();
+			// The camera first: without it the machine must not be left connected with a run object.
 			if (eyes === 'camera' && simSeed === null && !camera) {
 				camera = await startCamera(video!);
-				await setLight(camera, true);
-				void loadModels().catch(() => {});
+				// A lamp that does not switch is no reason not to connect.
+				await setLight(camera, true).catch(() => (error = 'The phone light could not be switched on.'));
+				if (setup?.zoom && camera.zoom) await setZoom(camera, setup.zoom).catch(() => (error = `The zoom of the dock set-up (${setup.zoom}) could not be set.`));
+				void loadModels().then(() => (reader = `${usedEngine === 'webgpu' ? 'graphics chip' : 'processor'}, self-test ${selfTestNote}`), () => {});
 			}
+			connected = true;
+			homed = false;
+			statusAsked = false;
+			await sendCode();
+			void stayAwake();
+			// Ask the browser not to throw the log away when the phone runs short of space.
+			if (simSeed === null) void navigator.storage?.persist?.().catch(() => {});
 		} catch (e) {
+			// M5: nothing half-open stays behind; a second Connect must not find a live run.
 			error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+			await link?.close().catch(() => {});
+			stopCamera(camera, video);
+			camera = null;
+			link = null;
+			run = null;
 			connected = false;
 		}
 		busy = false;
@@ -305,6 +418,7 @@
 		busy = true;
 		try {
 			await link.reconnect();
+			statusAsked = false;
 			run.reconnected();
 			await sendCode();
 		} catch (e) {
@@ -325,6 +439,9 @@
 		beat++;
 	}
 	onDestroy(() => {
+		writeInventory();
+		document.removeEventListener('visibilitychange', onHide);
+		window.removeEventListener('pagehide', writeInventory);
 		document.removeEventListener('visibilitychange', onVisible);
 		void disconnect();
 	});
@@ -336,6 +453,11 @@
 			if (!orderPlan) out.push('Full order needs at least two sort drawers.');
 			if (sort.settings.rejectDrawer < 0 || sort.settings.rejectDrawer > 10) out.push('Reject drawer must be 0 (stop) or 1 to 10.');
 		} else out.push(...problems(sort.settings, mode).filter((p) => !/overlap|should have no upper/.test(p)));
+		// H4: without the empty platform there is no "lies wrong" check, and the owner's rule "crooked or double: stop" would not exist.
+		if (eyes === 'camera' && linkKind !== 'mock' && simSeed === null && setup && !setup.empty) out.push('The empty platform was not taken in the dock reader, so a crooked card or a double could not be seen. Take it there first (step "empty platform").');
+		// M9: later passes need the numbering of pass 1.
+		if (mode === 'setnum' && orderPass > 1 && !frozen) out.push(`Pass ${orderPass} needs the numbering that pass 1 fixed, and none is stored. Start again with pass 1.`);
+		if (mode === 'setnum' && orderPlan && orderPass > orderPlan.passes) out.push(`The plan has only ${orderPlan.passes} passes; choose the pass again.`);
 		if (mode === 'value' && linkKind !== 'mock' && simSeed === null && /^SAMPLE/.test(prices.source)) out.push('The price list holds made-up sample prices: sorting real cards by value is switched off until a real price file is built.');
 		return out;
 	});
@@ -354,6 +476,12 @@
 		if (!run || !confirm('Forget this run on the machine? The drawer counts stay.')) return;
 		await run.drop();
 	}
+	/** A run stands paused on the board that this page did not start (the page was loaded anew). */
+	async function takeOver(goOn: boolean) {
+		if (!run) return;
+		run.adopt();
+		if (!goOn) await run.drop();
+	}
 
 	async function act(what: 'start' | 'stop' | 'resume' | 'counted' | 'pause') {
 		if (!run) return;
@@ -362,7 +490,8 @@
 			if (what === 'start') {
 				if (blockers.length) return;
 				if (simSeed === null) run.settings = { ...defaultRun, count, onFault, rejectDrawer: sort.settings.rejectDrawer };
-				booked = new Set();
+				if (mode === 'setnum' && orderPass === 1 && !frozen) freezeList();
+				booked = new Map();
 				await run.start();
 			} else if (what === 'stop') await run.stop();
 			else if (what === 'counted') await run.resume(true);
@@ -441,18 +570,23 @@
 				</select>
 			</label>
 			<label><input type="checkbox" bind:checked={twice} /> Two reads must agree</label>
+			{#if eyes === 'camera'}
+				<label><input type="checkbox" bind:checked={nameCheck} /> Check the name on the card</label>
+				<label><input type="checkbox" bind:checked={strict} /> Strict: reject look-alike codes that are not certain</label>
+			{/if}
 			{#if eyes === 'pretend' && simSeed === null}
 				<label>Pretend unread (%) <input type="number" min="0" max="100" bind:value={pretendUnread} /></label>
 			{/if}
 			<button onclick={disconnect}>Disconnect</button>
 		</div>
-		{#if eyes === 'camera' && setup && !setup.empty}
-			<p class="warn">The empty platform was not taken in the dock reader: cards are read, but not checked for lying right.</p>
+		{#if eyes === 'camera' && setup && !setup.empty && linkKind === 'mock'}
+			<p class="warn">The empty platform was not taken in the dock reader: cards are read, but not checked for lying right. With the real machine the run does not start like this.</p>
 		{/if}
+		{#if reader}<p class="note">Text reader: {reader}.</p>{/if}
 		{#if mode === 'value'}<p class="note warn">Prices: {prices.source}.</p>{/if}
 		{#if mode === 'setnum' && orderPlan}
 			<p class="note">
-				Full order: {orderPlan.kinds.length} card kinds ({frozen ? 'only those of the session log, fixed' : 'whole list of the chosen sets'}), {orderPlan.passes} passes.
+				Full order: {orderPlan.kinds.length} card kinds ({frozen ? (frozenFrom === 'list' ? 'whole list as it was at pass 1, fixed' : 'only those of the session log, fixed') : 'whole list of the chosen sets; pass 1 fixes it'}), {orderPlan.passes} passes.
 				{#if orderPass > 0}After this pass: {gathering(orderPlan, orderPass).text} Then press "All drawers emptied".{/if}
 			</p>
 			<div class="row">
@@ -481,9 +615,14 @@
 					<input type="text" inputmode="numeric" maxlength="6" size="8" bind:value={pairCode} aria-label="Code from the board" />
 					<button class="main big" onclick={sendCode} disabled={!/^\d{6}$/.test(pairCode.trim())}>Send the code</button>
 				</div>
+			{:else if view.needsLevel}
+				<h2>Level platform and gate by hand</h2>
+				<p class="steps">The board was switched on and does not know where its servos stand. They are limp now: turn the platform and the gate level with your fingers and take any card off. Their first pulse makes them jump if they do not stand level.</p>
+				<p class="why">{view.message}</p>
+				<button class="main big" onclick={() => confirm('Platform and gate stand level, and the platform is empty?') && run?.homeLevel()}>Both are level, platform is empty</button>
 			{:else if view.needsHome || (!homed && (view.state === 'idle' || view.state === 'finished'))}
 				<h2>Is the platform empty?</h2>
-				<p class="steps">Take any card off the platform. Then the two servos are set level; the first time after switching on they jump.</p>
+				<p class="steps">Take any card off the platform. Then the two servos are set level. After switching on, the board first asks you to level them by hand.</p>
 				{#if view.needsHome}<p class="why">{view.message}</p>{/if}
 				<button class="main big" onclick={home}>Platform is empty: set level</button>
 			{:else if view.pausing}
@@ -524,6 +663,11 @@
 				{#if mode === 'setnum' && orderPass > 0 && orderPlan}<p class="steps">{gathering(orderPlan, orderPass).text}</p>{/if}
 				{#each blockers as b (b)}<p class="why">{b}</p>{/each}
 				<button class="main big" onclick={() => act('start')} disabled={blockers.length > 0}>Start again</button>
+			{:else if view.state === 'idle' && view.boardPaused}
+				<h2>The machine has a paused run</h2>
+				<p class="steps">It was started before this page was loaded; its earlier cards are not in this page's list. Go on only if the sort settings below are the ones it was started with.</p>
+				<button class="main big" onclick={() => takeOver(true)}>Go on with it</button>
+				<button class="big" onclick={() => takeOver(false)}>Forget it</button>
 			{:else if view.state === 'idle'}
 				<h2>Ready</h2>
 				{#each blockers as b (b)}<p class="why">{b}</p>{/each}
@@ -543,6 +687,8 @@
 		</section>
 	{/if}
 	{#if error}<p class="bad">{error}</p>{/if}
+	{#if view?.drift}<p class="bad">{view.drift}</p>{/if}
+	{#if storeError}<p class="bad">{storeError}</p>{/if}
 	{#if view?.lastOther && !going}<p class="note">Machine: {view.lastOther}</p>{/if}
 	{#if going}<p class="warn">Never pull a drawer while the machine runs: there is no drawer sensor, the card would be lost. Press Pause first.</p>{/if}
 	{#if connected && simSeed === null && linkKind !== 'mock' && eyes === 'pretend'}<p class="bad">PRETEND CAMERA: the drawers are random, nothing is read.</p>{/if}

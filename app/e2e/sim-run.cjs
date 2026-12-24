@@ -9,13 +9,15 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright-core');
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('dialog', (d) => d.accept().catch(() => {}));
   await page.goto(`${base}/run?sim=${seed}&cards=${cards}`);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await page.getByRole('button', { name: 'Platform is empty: set level' }).click();
+  await page.getByRole('button', { name: 'Both are level, platform is empty' }).click();
+  await page.waitForTimeout(50);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const t0 = Date.now();
   let clicks = { resume: 0, again: 0, code: 0 }, shot = false, shotRun = false;
-  page.on('dialog', (d) => d.accept().catch(() => {}));
   for (;;) {
     if (Date.now() - t0 > 600000) throw new Error('took too long');
     const state = await page.evaluate(() => { const s = window.__sim; return { done: s.done(), state: s.run.state, n: s.machine.dropped.length }; });
@@ -23,6 +25,8 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright-core');
     if (!shotRun && state.n > 30 && state.state !== 'paused') { await page.screenshot({ path: __dirname + '/shot-sim-running.png' }); shotRun = true; }
     const homeBtn = page.getByRole('button', { name: 'Platform is empty: set level' });
     if (await homeBtn.isVisible()) { await homeBtn.click(); continue; }
+    const levelBtn = page.getByRole('button', { name: 'Both are level, platform is empty' });
+    if (await levelBtn.isVisible()) { await levelBtn.click(); continue; }
     const back = page.getByRole('button', { name: 'All drawers are in: resume' });
     if (await back.isVisible()) { await back.click().catch(() => {}); clicks.resume++; await page.waitForTimeout(15); continue; }
     const again = page.getByRole('button', { name: 'Connect again' });

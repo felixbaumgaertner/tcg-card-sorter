@@ -9,15 +9,23 @@ export function watchForUpdate(onUpdate: (apply: () => void) => void, onReady: (
 	if (!('serviceWorker' in navigator)) return;
 	const hadController = navigator.serviceWorker.controller !== null;
 	let reloading = false;
+	// Set in the tab whose owner pressed "Reload now". Another tab (perhaps in the middle of a
+	// sorting run) is not reloaded under its owner's hands: it only gets the offer.
+	let asked = false;
 	navigator.serviceWorker.addEventListener('controllerchange', () => {
-		// Only reload when a newer version took over, not on the very first install.
-		if (hadController && !reloading) {
+		// Not on the very first install.
+		if (!hadController || reloading) return;
+		if (asked) {
 			reloading = true;
 			location.reload();
-		}
+		} else onUpdate(() => location.reload());
 	});
 	void navigator.serviceWorker.ready.then((registration) => {
-		const offer = (worker: ServiceWorker) => onUpdate(() => worker.postMessage('skip-waiting'));
+		const offer = (worker: ServiceWorker) =>
+			onUpdate(() => {
+				asked = true;
+				worker.postMessage('skip-waiting');
+			});
 		const watch = (worker: ServiceWorker | null) => {
 			if (!worker) return;
 			worker.addEventListener('statechange', () => {

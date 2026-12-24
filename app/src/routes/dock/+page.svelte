@@ -59,7 +59,12 @@
 		try {
 			const [w, h] = size.split('x').map(Number);
 			camera = await startCamera(video!, w, h);
-			await setLight(camera, light);
+			await setLight(camera, light).catch(() => {});
+			// The zoom of the set-up, so that the strips drawn fit the picture.
+			if (setup?.zoom && camera.zoom) {
+				zoom = setup.zoom;
+				await setZoom(camera, zoom).catch(() => {});
+			}
 			status = `Camera ${camera.width}×${camera.height} px.`;
 			// Load the text reader in the background so the first read does not wait for it.
 			void loadModels().catch(() => {});
@@ -84,7 +89,9 @@
 			pxPerMm,
 			empty: null,
 			dock: setup?.dock ?? { ...defaultDock },
-			geometry: setup?.geometry ?? { ...defaultGeometry }
+			geometry: setup?.geometry ?? { ...defaultGeometry },
+			// The strips only fit at this zoom; the sorting page sets it again.
+			zoom: camera!.zoom ? zoom : null
 		};
 		emptyView = null;
 		hasEmptyView = false;
@@ -262,6 +269,9 @@
 			<button class="main" onclick={start} disabled={busy}>Start camera</button>
 		{/if}
 	</div>
+	{#if camera?.zoom && setup && (setup.zoom ?? zoom) !== zoom}
+		<p class="warn">The set-up was made at zoom {(setup.zoom ?? 1).toFixed(1)}; at another zoom the strips lie elsewhere. Find the template again, or set the zoom back.</p>
+	{/if}
 	{#if camera && setup && (setup.width / setup.height).toFixed(2) !== (camera.width / camera.height).toFixed(2)}
 		<p class="warn">The set-up was made with another picture shape ({setup.width}×{setup.height}). Set it up again.</p>
 	{/if}

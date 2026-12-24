@@ -46,8 +46,62 @@ export function cardById(id: string): Card | undefined {
 	return byId.get(id.toLowerCase());
 }
 
-/** Finds a card by what is printed on it: set, number and, if printed, the set size. */
+// Set sizes as printed after the slash, per set and kind of number ("088a" or "SP3"), taken from
+// the ids that carry one. Radiance is only in the list without them; its two sizes were read off
+// the owner's sample cards ("RAD 091a/167", "RAD SP3/005").
+const printedTotals = new Map<string, Set<string>>([
+	['RAD d', new Set(['167'])],
+	['RAD l', new Set(['005'])]
+]);
+const totalKey = (set: string, number: string) => `${set.toUpperCase()} ${/^\d/.test(number) ? 'd' : 'l'}`;
+for (const card of cards) {
+	const [, number, total] = card.id.split('-');
+	if (!total) continue;
+	const key = totalKey(card.set, number);
+	if (!printedTotals.has(key)) printedTotals.set(key, new Set());
+	printedTotals.get(key)!.add(total);
+}
+
+/**
+ * Finds a card by what is printed on it: set, number and, if printed, the set size.
+ * A card the list holds without its set size is only found with a size that is printed in that
+ * set ("RAD 128/999" names no card). Where the list knows no size for a set, any is taken.
+ */
 export function cardByPrint(set: string, number: string, total: string | null): Card | undefined {
 	const short = `${set}-${number}`.toLowerCase();
-	return (total ? byId.get(`${short}-${total}`) : undefined) ?? byId.get(short);
+	const exact = total ? byId.get(`${short}-${total}`) : undefined;
+	if (exact || !total) return exact ?? byId.get(short);
+	const sizes = printedTotals.get(totalKey(set, number));
+	return sizes && !sizes.has(total) ? undefined : byId.get(short);
+}
+
+// Digits the reader mixes up, both ways.
+const LOOKALIKE: Record<string, string> = { '0': '689', '1': '74', '2': '7', '3': '85', '4': '1', '5': '63', '6': '850', '7': '12', '8': '30695', '9': '80' };
+const lookalikes = new Map<string, Card[]>();
+
+/**
+ * Other printings whose code differs from this one's by a single digit the reader mixes up
+ * (3/8, 1/7, 0/8, ...) or by the letter or star after the number ("007a" and "007").
+ * A misread of this card's code would name one of them, and the card list could not tell.
+ */
+export function lookalikeCards(card: Card): Card[] {
+	const known = lookalikes.get(card.id);
+	if (known) return known;
+	const [set, number, total] = card.id.split('-');
+	const id = (n: string) => [set, n, total].filter(Boolean).join('-');
+	const found = new Set<Card>();
+	const add = (n: string) => {
+		const other = byId.get(id(n));
+		if (other && other !== card) found.add(other);
+	};
+	for (let i = 0; i < number.length; i++) {
+		for (const d of LOOKALIKE[number[i]] ?? '') add(number.slice(0, i) + d + number.slice(i + 1));
+	}
+	// A lost or invented letter or star at the end.
+	const bare = number.replace(/[a-z]?\*?$/, '');
+	if (bare !== number) add(bare);
+	else for (const tail of ['a', 'b', '*']) add(number + tail);
+	const list = [...found];
+	lookalikes.set(card.id, list);
+	return list;
 }

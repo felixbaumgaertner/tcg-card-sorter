@@ -47,6 +47,8 @@ export interface DockSetup {
 	empty: [number, number, number] | null;
 	dock: DockSettings;
 	geometry: GeometrySettings;
+	/** The camera's zoom at set-up. The run sets it again: another zoom moves every strip. */
+	zoom?: number | null;
 }
 
 export function loadDock(): DockSetup | null {
@@ -77,10 +79,13 @@ export interface OrderSetup {
 	/** The piles are turned over (or otherwise fed in reverse) between passes. */
 	reversing: boolean;
 	/**
-	 * Card ids of the collection, in the wanted order, fixed before pass 1 (from a session log).
-	 * Null: the whole card list of the chosen sets is numbered. It must not change between passes.
+	 * Card ids in the wanted order, fixed before pass 1: those of a session log, or the whole list
+	 * as it was then. It must not change between passes, also not through a new card list.
+	 * Null: nothing fixed yet; pass 1 fixes the whole list.
 	 */
 	frozen: string[] | null;
+	/** What `frozen` holds. */
+	frozenFrom?: 'log' | 'list';
 }
 
 const ORDER_KEY = 'order-setup-v1';
@@ -90,7 +95,7 @@ export function loadOrder(allSets: string[]): OrderSetup {
 		const saved = JSON.parse(localStorage.getItem(ORDER_KEY) ?? 'null') as OrderSetup | null;
 		if (saved && Array.isArray(saved.sets)) {
 			const sets = saved.sets.filter((s) => allSets.includes(s));
-			if (sets.length) return { sets, reversing: !!saved.reversing, frozen: Array.isArray(saved.frozen) && saved.frozen.length ? saved.frozen : null };
+			if (sets.length) return { sets, reversing: !!saved.reversing, frozen: Array.isArray(saved.frozen) && saved.frozen.length ? saved.frozen : null, frozenFrom: saved.frozenFrom ?? 'log' };
 		}
 	} catch {
 		/* defaults */
@@ -100,4 +105,36 @@ export function loadOrder(allSets: string[]): OrderSetup {
 
 export function saveOrder(setup: OrderSetup): void {
 	localStorage.setItem(ORDER_KEY, JSON.stringify(setup));
+}
+
+// --- the run's own settings ---------------------------------------------------------------------
+
+export interface RunSetup {
+	onFault: 'stop' | 'reject';
+	/** Two looks, cut differently, must name the same card. */
+	twice: boolean;
+	/** The name printed on the card is read once per card and must not speak for another card. */
+	nameCheck: boolean;
+	/** A card with a look-alike code in the list needs every character read with certainty, or its name confirmed. */
+	strict: boolean;
+	/** Pass of the full order that is being run (0 = the sort tables). Kept: a reload must not go back to 0. */
+	orderPass: number;
+}
+
+const RUN_KEY = 'run-setup-v1';
+export const defaultRunSetup: RunSetup = { onFault: 'stop', twice: true, nameCheck: true, strict: false, orderPass: 0 };
+
+export function loadRun(): RunSetup {
+	const saved = read<Partial<RunSetup>>(RUN_KEY);
+	const setup = { ...defaultRunSetup, ...(saved ?? {}) };
+	if (!Number.isInteger(setup.orderPass) || setup.orderPass < 0) setup.orderPass = 0;
+	return setup;
+}
+
+export function saveRun(setup: RunSetup): void {
+	try {
+		localStorage.setItem(RUN_KEY, JSON.stringify(setup));
+	} catch {
+		/* storage full: the settings of this visit still apply */
+	}
 }

@@ -45,6 +45,29 @@ export function emptyDrawer(inv: Inventory, drawer: number, time = Date.now()): 
 	inv.drawers[drawer] = [];
 }
 
+/** A booked card turned out to lie in another drawer (the board's later word): the row follows. */
+export function moveRow(inv: Inventory, row: LogRow, drawer: number): void {
+	const n = inv.log.indexOf(row);
+	if (n < 0 || !(drawer >= 1 && drawer <= 10)) return;
+	const from = inv.drawers[row.drawer]?.indexOf(n) ?? -1;
+	// Only a card that still lies in its drawer moves; one emptied out with it stays a line of the log.
+	if (from >= 0) {
+		inv.drawers[row.drawer].splice(from, 1);
+		inv.drawers[drawer].push(n);
+	}
+	row.drawer = drawer;
+}
+
+/** A booked card is not in its drawer after all (the board took its count back). The log keeps the line, marked. */
+export function takeBack(inv: Inventory, row: LogRow, note: string): void {
+	const n = inv.log.indexOf(row);
+	if (n < 0) return;
+	const at = inv.drawers[row.drawer]?.indexOf(n) ?? -1;
+	if (at >= 0) inv.drawers[row.drawer].splice(at, 1);
+	row.check = row.check ? `${row.check}; ${note}` : note;
+	row.price = null;
+}
+
 export interface DrawerState {
 	drawer: number;
 	count: number;

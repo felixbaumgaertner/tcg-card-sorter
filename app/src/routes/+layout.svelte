@@ -1,5 +1,6 @@
 <script lang="ts">
 	import favicon from '#lib/assets/favicon.svg';
+	import { running } from '../lib/running.svelte';
 	import { watchForUpdate } from '../lib/update';
 	import type { LayoutProps } from './$types';
 
@@ -20,7 +21,7 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-{#if reload}
+{#if reload && !running.on}
 	<div class="update" role="status">
 		A new version is stored. <button onclick={reload}>Reload now</button>
 	</div>

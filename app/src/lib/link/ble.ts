@@ -78,6 +78,8 @@ export class BleLink implements MachineLink {
 		throw last;
 	}
 
+	private unlisten: (() => void) | null = null;
+
 	private async connect(): Promise<void> {
 		this.closing = false;
 		this.buffer = new LineBuffer();
@@ -85,16 +87,22 @@ export class BleLink implements MachineLink {
 		const server = await this.device!.gatt!.connect();
 		const service = await server.getPrimaryService(UART_SERVICE);
 		const tx = await service.getCharacteristic(UART_TX);
-		// One listener per characteristic object; a reconnect hands out a new object.
-		tx.addEventListener('characteristicvaluechanged', () => {
+		// Exactly one listener: a browser may hand out the same object again after a reconnect, and
+		// two listeners would deliver every line twice.
+		this.unlisten?.();
+		const heard = () => {
 			if (tx.value) for (const line of this.buffer.push(tx.value)) this.onLine?.(line);
-		});
+		};
+		tx.addEventListener('characteristicvaluechanged', heard);
+		this.unlisten = () => tx.removeEventListener('characteristicvaluechanged', heard);
 		await tx.startNotifications();
 		this.rx = await service.getCharacteristic(UART_RX);
 	}
 
 	async close(): Promise<void> {
 		this.closing = true;
+		this.unlisten?.();
+		this.unlisten = null;
 		this.device?.gatt?.disconnect();
 		this.rx = null;
 	}

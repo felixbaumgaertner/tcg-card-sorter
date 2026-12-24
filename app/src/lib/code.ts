@@ -27,8 +27,14 @@ const CODE =
 export const knownSets: ReadonlySet<string> = new Set(sets.map((s) => s.id));
 
 export function parsePrintedCode(text: string): PrintedCode | null {
+	return codeSpan(text)?.code ?? null;
+}
+
+/** The code in a line, and which characters of the line it was read from (`start` to before `end`). */
+export function codeSpan(text: string): { code: PrintedCode; start: number; end: number } | null {
+	const lead = text.length - text.trimStart().length;
 	// The slash is sometimes read as a 7 or a 1 ("0257298" for "025/298"). Seven digits in a row can
-	// only be that, because no number has more than three.
+	// only be that, because no number has more than three. (Same length: the positions stay.)
 	const fixed = text.trim().replace(/^([A-Z]{2,3}[^A-Za-z0-9]{0,3}\d{3})[17](\d{3})(?![0-9])/, '$1/$2');
 	const m = fixed.match(CODE);
 	if (!m) return null;
@@ -38,5 +44,5 @@ export function parsePrintedCode(text: string): PrintedCode | null {
 	// end of the line and may have the digits wrong too ("RAD 128" seen for "RAD 129/167").
 	if (/^\d/.test(number) && total === null) return null;
 	const id = [set, number, total].filter(Boolean).join('-').toLowerCase();
-	return { set, number, total, id };
+	return { code: { set, number, total, id }, start: lead, end: lead + m[0].length };
 }

@@ -1,0 +1,384 @@
+INDEPENDENT REVIEW OF THE PHONE APP (app/), 2026-12-24
+======================================================
+
+Scope: src/lib/link, src/lib/run, src/lib/reader, src/lib/sort, store, service worker, routes/run,
+compared line by line with firmware/src (console.cpp, sort_logic.cpp, ble.cpp, ble_logic.h).
+Nothing existing was changed. New files: this one, src/lib/run/session.review.test.ts,
+src/lib/sort/passes.review.test.ts. The new tests use `it.fails`: each states what should hold and
+fails today, so `npm test` and the deploy stay green; when a defect is fixed vitest reports the
+test and `.fails` can be dropped. Only single test files were run (the two new ones: 7 of 7 behave
+as stated); the full suite was not run. Nothing ran on a phone or a board: everything about
+Android Chrome below is reasoning, marked PLAUSIBLE.
+
+CONFIRMED = traced through the code on both sides, or reproduced by a test (named).
+PLAUSIBLE = follows from the code, but needs the real phone / board / camera to show.
+
+Counts: 7 high, 10 medium, 9 low. Section A lists them, B the pretend machine against the
+firmware, C the publication question, D what was checked and found sound.
+
+
+A. DEFECTS, MOST SEVERE FIRST
+-----------------------------
+
+HIGH (breaks one of the owner's hard rules)
+
+H1  A card dropped while the connection was down is never counted.            CONFIRMED (test R1)
+    src/lib/run/session.ts:134-142 (onClose), 367-376 (the "assumed done" rule), 208-214 (resume);
+    firmware/src/ble.cpp:69-72 (a new connection starts with nothing waiting).
+    Scenario: `to 4 17` is sent, the platform tilts, Bluetooth drops for a second. The board
+    finishes card 17 into drawer 4 and counts it; its `card done 17` goes nowhere. Connect again,
+    Resume: the board feeds card 18. The page still holds entry 17 with doneSlot null; the rule
+    that books an unconfirmed card only applies in state 'moving', and the state is 'feeding'
+    after resume. Drawer 4 holds one card more than the page, the CSV and the capacity count say,
+    for good. The same happens on a page reload or crash while a card drops.
+    The simulation never sees it: simulate.ts:157-161 only drops the line during a look.
+    Fix (either): (a) firmware: on `resume`, and after `paired` while a run is paused, print the
+    last `card done` line again (or a line `last done <n> slot <s> | <k> so far`); the page books
+    it if the entry is still open. (b) page only: after `paired` following a lost link send
+    `status`, and treat the next `card done ... | k so far` as proof: if k is two more than the
+    page's count and the open entry has sent > 0, book that entry at its sent slot, marked assumed.
+
+H2  The same wrong code read twice is accepted, and a one-digit misread almost always names
+    another real card.                                                 PLAUSIBLE (numbers measured)
+    src/lib/run/session.ts:471-488 (agreeingLook), src/lib/reader/dock.ts:108-111 and 131-134
+    (codeIn: no use of the reader's confidence), src/lib/cards.ts:50-53.
+    The two looks are two frames of the same still card through the same strip and the same
+    model; `steady` even demands that the pictures are nearly equal. A systematic misread (3/8,
+    1/7, 0/8, 5/6, a lost trailing letter) therefore repeats, and the list is no filter:
+      - of 1,291 numbered printings, 1,159 have another real card one confusable digit away
+        (pairs 3/8 1/7 0/8 5/6 6/8 0/6 3/5 8/9 1/4 2/7 0/9, same set and total); for 1,035 of them
+        that card lies in another drawer of the default domain table, for 951 in another rarity
+        (e.g. OGN 001/298 Fury -> OGN 081/298 Calm);
+      - 138 of the 156 printings with a letter or star after the number ("007a/298", alternate
+        art, signature) have a base card under the same code without it; a dropped "a" turns a
+        Showcase card into its Common twin (54 change rarity; in value mode nearly all change).
+      - 225 numbered printings have ids without "/total" (RAD 208, VEN 10, ARC 6, OGN 1: the ones
+        only Piltover Archive lists, i.e. nearly all of Radiance); cardByPrint falls back to the
+        id without total, so for those ANY total passes ("RAD 128/999" names rad-128): the
+        total is no check for the whole Radiance set. Fix: store the set size for these too.
+    README row 1 says "not covered: the same misread twice"; this is the size of that hole.
+    Fix, cheapest first: (1) refuse a code whose recognition confidence (already returned by
+    decodeLine, reader.ts:362-387) or any single character's score is below a limit; (2) make the
+    second look differ on purpose: other strip resolution (pxPerMm 16 against 20) or the strip
+    shifted by a millimetre, and require the same answer; (3) read the name line as a second,
+    independent witness and compare it with the card list's name for that code: this closes the
+    neighbour and the dropped-letter case together; (4) in rarity and value mode send codes with
+    an existing twin (the 138 + their bases) to the reject drawer unless the name check passed.
+
+H3  A count the board takes back stays on the page; the card is then counted twice.
+                                                                         CONFIRMED (test R3)
+    src/lib/link/link.ts:78-81, src/lib/run/session.ts:286-295; firmware sort_logic.cpp:178-186,
+    476-481 ("The card counted before the pause is back on the platform: it is NOT counted any
+    more").
+    Scenario: left_chk 2 flags card 9 (CHECK, `card done 9`, PAUSED). The card had not fallen
+    but slid back. Resume: the board finds it, takes its count back and says so only inside a
+    PAUSED line. The page has booked card 9 in drawer 3; the owner puts it back on the stack, it
+    is sorted again: two rows in the inventory, one card.
+    Fix: parse "is NOT counted any more" (better: a fixed line `card undone <n>` from the board)
+    and remove the last booked entry and its inventory row. mock.ts cannot play this (B 9).
+
+H4  The lies-right check is silently off when the empty platform was not taken.   CONFIRMED (read)
+    src/routes/run/+page.svelte:210-211 (geometry = null), 449-451 (only a warning line).
+    The owner's rule "crooked or double: stop" then does not exist; the page reads and sorts.
+    With `fallback: true` (dock.ts:136-141) the free search over the whole picture can then also
+    take the code of a second card peeking out, or of any card in view, for the card on top.
+    Also: the stored "empty" is one colour (store.ts:40-50), so everything outside the 66 x 92 mm
+    platform is masked out (geometry.ts:263-273): a second card is only seen where it covers
+    platform, i.e. it must peek out 1.5 mm or more inside the 3 mm (width) / 4 mm (length) the
+    platform is larger than a card, and must differ from the platform's colour by more than 60.
+    Fix: with a real machine refuse Start without the empty platform (a blocker, like the sample
+    prices), and switch `fallback` off in the run (`{ ...setup.dock, fallback: false, known }`).
+
+H5  A look can take longer than the board waits; unreadable cards then pause the machine instead
+    of going to the reject drawer.                                                    PLAUSIBLE
+    src/lib/run/session.ts:382-388 (up to retries + 1 = 3 calls), 471-488 (each up to 8 looks),
+    src/lib/reader/dock.ts:119-141 (per look: up to 4 strips, then a search of the whole 4K
+    picture); firmware sort_logic.cpp:547-550 (ask_to_ms 10 s).
+    A card that cannot be read (face down, no code, glare) costs at least 2 looks x 3 calls, each
+    with 4 strips plus one full search. On the computer one strip read took 220 to 410 ms; a full
+    search on a phone's processor is seconds. 6 of them exceed 10 s: the board pauses ("No slot
+    was named ..."), the page throws the look away (turn), and the owner is told to take the card
+    out. Rule broken: "unreadable -> reject drawer, keep going".
+    Second effect, same cause: a `to` sent just before the 10 s is still taken by the board after
+    its PAUSED line (sort_logic.cpp:248-270, waitingSlot_), so the page shows "Take the card
+    off the platform" (run/+page.svelte:513) while the platform tilts.
+    Fix: a time budget in onReady (e.g. 6 s from `card ready`; then reject drawer, no more
+    looks); pass a "still wanted" check into agreeingLook so it ends when the turn changes; no
+    free search in the run; set ask_to_ms on the board well above the budget (20 s).
+
+H6  The stale-picture guard takes the first frame SHOWN after the look began, not one TAKEN after
+    it.                                                                               PLAUSIBLE
+    src/lib/reader/frames.ts:43-47.
+    After a stall (page in the background, camera service busy) browsers hand out frames that
+    waited in the pipeline. Two such frames show the previous card, are steady, agree, and name a
+    real card: wrong drawer, with every guard passed.
+    Fix: requestVideoFrameCallback's metadata carries `captureTime` for camera streams; accept a
+    frame only if captureTime (or, without it, presentationTime minus a 300 ms allowance) is
+    later than the moment `card ready` arrived, and throw the first frame after any wait longer
+    than 250 ms away.
+
+H7  The page answers every `card ready`, whatever its own state.                  CONFIRMED (read)
+    src/lib/run/session.ts:367-447 (no check of state, linkLost, locked, pausing).
+    The rule "the page must not move the machine unasked" rests on the board alone. Cases: the
+    page was reloaded in mid-run (state idle, sort mode as stored, full-order pass back at 0, see
+    M9) and the paused run is resumed with the BOOT button or from USB: the page answers with the
+    tables instead of the pass. Or the page shows "Paused: drawers may come out now" and a resume
+    from BOOT/USB makes it answer and drop into an open drawer bay.
+    Fix: answer only if this page started or resumed the run (state feeding/looking/moving and
+    not pausing); otherwise send `stop` once and show why.
+
+
+MEDIUM (the run sticks, stops without need, or needs a reload; no wrong drawer)
+
+M1  "Wait... do NOT pull a drawer yet" for ever.                          CONFIRMED (two tests R4)
+    session.ts:199-206 sets `pausing`; only a PAUSED line clears it (289). It stays set when the
+    run finishes instead (last card of a counted run), when the link drops (the PAUSED line is
+    lost), when the board answers "Already paused. 'resume' goes on." (console.cpp, not parsed)
+    or "Nothing to pause". run/+page.svelte:489-491 shows that state before 'paused' and
+    'finished' and offers no button; only Disconnect helps.
+    Fix: clear `pausing` in onClose, on 'finished', on 'resumeRefused', in start(), and by a 15 s
+    timer that turns it into a pause with the text "the machine did not confirm".
+
+M2  Refusals the page does not know leave it in "feeding..." with the reason hidden.
+                                                                              CONFIRMED (read)
+    link.ts:90-95 against console.cpp: "The servos are still moving. Wait a moment." (resume or
+    sort ask right after home or a pause), "Not while a motor is running. Type 'stop' first.",
+    "Sorting is running. Type 'stop' first.", "Already paused. 'resume' goes on.", "A sort is
+    paused: 'resume' levels the servos safely, 'drop' forgets the run." (answer to the page's
+    own `home` after a reload in mid-run), "No sort is paused." (answer to `drop`), "The paused
+    run is forgotten", "Use: resume or resume counted". All become 'other'; start() and resume()
+    have already set 'feeding' (session.ts:188, 212), and the page shows `lastOther` only when
+    not going (run/+page.svelte:546).
+    Fix: a watchdog: 3 s after `sort ask` / `resume` without "Sorting ...", "Resuming ...",
+    `card ready` or PAUSED, go to 'paused' and show the last line. And show lastOther always.
+
+M3  The board's own reject after an answer is taken for a wrong drawer.       CONFIRMED (read)
+    session.ts:253-266. With reject_slot set, a card that moves before the gate opens goes to the
+    reject slot (sort_logic.cpp:570-580): `card done 12 slot 10 (rejected)` for an entry with
+    sent 4 -> "asked for drawer 4, the machine says 10", `stop`. If it moves while the page still
+    looks (heldLost in ASK, sort_logic.cpp:545), the page books the reject, goes on looking, and
+    its `to` is then refused -> pause and `stop`. mock.ts only rejects before `card ready`.
+    Fix: `byBoard` is parsed already: book it as the machine's reject, no mismatch, and void the
+    look (turn++) when `card done` arrives for the card being looked at.
+
+M4  One shaky picture with a fault stops the machine.                                PLAUSIBLE
+    session.ts:477: a fault is handed on from a single look; `steady` is only asked for codes.
+    README 11b expects the arm to swing after a servo step; 1.5 mm of picture shift is 'short',
+    2.5 mm 'offside' (geometry.ts:51-52). Fix: a fault counts when two steady looks show it.
+
+M5  A failed Connect leaves a live link and run behind; the next Connect makes a second one.
+                                                                                     PLAUSIBLE
+    run/+page.svelte:257-299: after link.open() a throw from the camera or the light
+    (startCamera, setLight) sets connected = false but keeps `link` and `run`; the status box
+    with Start is drawn from `run`. A second Connect builds a new BleLink on the same device;
+    both listen on the same characteristic object: two looks, two `to` per card, the slower one
+    refused -> `stop`. Related, ble.ts:66-94: a reconnect attempt that fails after
+    addEventListener and is retried adds a second listener; every line then arrives twice, and
+    the second `card done n` finds no open entry and books a "machine" reject (session.ts:243-252):
+    one card, two rows.
+    Fix: in the catch of connect(): close the link, run = null. In BleLink.connect keep the
+    listener in a field and remove it before adding. In the 'done' case ignore a line for an
+    entry that is already confirmed in the same slot.
+
+M6  The dock set-up does not store the camera's zoom, and nothing checks that the picture is the
+    one the set-up was made for.                                     CONFIRMED (read) / PLAUSIBLE
+    routes/dock/+page.svelte:258 sets zoom on the track only; store.ts:40-50 has no zoom field;
+    the run page never calls setZoom. A set-up made at zoom 1.5 is wrong on the run page: every
+    card unread or "lies wrong". store.ts:65-70 (dockFor) stretches the set-up to any picture
+    size without comparing the aspect ratio; a phone lying flat can turn its screen by itself,
+    which swaps or turns the camera picture. Both fail to the safe side (reject / stop), but the
+    whole run. Fix: store zoom and deviceId, apply them in startCamera; refuse a picture whose
+    aspect ratio differs; lock the screen orientation or re-check the template mark.
+
+M7  The phone will read with WebGPU, which no test has used.                         PLAUSIBLE
+    reader/browser.ts:8, 15-26: 'gpu' in navigator -> webgpu; the fall-back to WASM only covers
+    a failed start. Results on a phone's graphics chip can differ from the 360 measured reads
+    (all WASM). A lost GPU device (page in the background) makes every later look throw, and the
+    cached sessions stay broken until reload. Fix: WASM in the run until WebGPU was measured on
+    the phone with the test table; on a throw from a model drop the cache and load WASM.
+
+M8  The inventory is written whole to localStorage for every card.                   PLAUSIBLE
+    run/+page.svelte:119, 129-154. The log only grows (about 170 characters a row; a full order
+    of 3,000 cards is 12,000 rows, 2 MB, rewritten per card). At the browser's limit (about 5 MB)
+    setItem throws inside changed(), which is called from inside SortRun.set(): `beat++` is
+    skipped (the page stops redrawing), the exception leaves the line handler, and nothing is
+    saved any more while the run goes on. Fix: try/catch with a visible warning; store drawers
+    and log separately and append; IndexedDB for the log; call navigator.storage.persist().
+
+M9  What a run needs is not all stored; after a reload it starts differently.  CONFIRMED (read)
+    run/+page.svelte:33 (orderPass starts at 0 on every load), 37 (the numbering is rebuilt from
+    cards.json unless frozen), 71-72 (onFault, twice), 347 (homed). After a reload between or
+    inside passes the page is back on "by the tables of the sort page"; with ranges present it
+    starts and sorts by them. A new app version with more cards (the "Reload now" banner is
+    shown on the run page too, routes/+layout.svelte:23-27) shifts every place number between
+    passes: the result is in no order, without a word. store.ts:21-30: storage cleared by the
+    browser gives the default tables silently.
+    Fix: store the pass and always store the numbering at pass 1 (freeze by default); refuse a
+    pass > 1 whose stored numbering is missing; show "default tables" before Start; hide the
+    reload banner while a run is not idle.
+
+M10 An old look goes on after its card is void.                                      PLAUSIBLE
+    session.ts:388 checks `turn` only between agreeingLook calls; inside, up to 8 looks continue
+    (camera, 33 MB picture, both models) while the next card's look has begun. Two runs on one
+    ONNX session at once: onnxruntime-web may refuse the second ("Session already started") ->
+    "Camera: ..." and `stop` for a good card. Results cannot cross (each call has its own data).
+
+
+LOW
+
+L1  passes.ts:123: `played.rejected.length / plan.passes`, but runPasses lists a rejected card
+    once. Moves, loads and minutes on the sort page are too high when cards are outside the
+    order.                                                                CONFIRMED (test R17)
+L2  Full drawer: session.ts:439-445 sets 'paused' and the page shows "Take the drawer out"
+    (run/+page.svelte:492-494) before the board has answered `pause`; `pausing` is not set on
+    this way. The card lies flat and nothing drops, so the risk is small; set `pausing` here too.
+L3  Pairing words (tests R9): link.ts:98 wants exactly "paired", the board with ble_guard 0 says
+    "paired (no code needed: ble_guard is 0)"; session.ts:332 `refusedCode` matches only the
+    mock's "pair refused", the board says "pair: wrong code", so a wrong stored code is not
+    forgotten (run/+page.svelte:152). The board ends a connection that has not paired within
+    30 s (ble.cpp, PAIR_WITHIN_MS): typing the code for the first time must be done before
+    Connect, or the page should say so.
+L4  session.ts:373-376: an entry booked as "assumed" goes into the inventory at once
+    (run/+page.svelte:133); if the real `card done` later names another slot, the mismatch is
+    shown but the inventory row keeps the assumed drawer.
+L5  session.ts:320-329: refusals carry no card number on the page's side. "No card is waiting
+    for a slot." is an ordinary line and can arrive after the next `card ready` (protocol lines
+    are sent first); it then stops the next, good card. Fix: ignore a refusal unless the last
+    line sent was the `to` of the current card, or have the board name the card in it.
+L6  Service worker: update.ts:12-18 reloads on controllerchange, so "Reload now" in a second tab
+    reloads the tab that runs the machine. service-worker.ts:28-36: each version fetches all
+    45 MB again and the install fails as a whole if one file fails. The file list itself is
+    right (checked in build/service-worker.js: pages, chunks, WASM, both models, relative to
+    the scope, so /tcg-card-sorter works).
+L7  Camera: browser.ts:71-88 asks for 3840 x 2160 and reads the whole picture for every look
+    (33 MB, browser.ts:106-113) although only the platform is needed: draw only that part.
+    No focus mode is set (continuous focus may hunt at 10 to 15 cm). A failing torch
+    (applyConstraints can reject) aborts Connect (M5).
+L8  USB (serial.ts): opening a port raises DTR/RTS, which resets most ESP32 boards: "Connect
+    again" after a pulled cable would then lose the run and need `home`. A lost cable is not
+    noticed by the board (no pause until ask_to_ms). No pairing on USB, by design.
+L9  mismatch stop (session.ts:260-265) and the camera-failure stop send `stop` while the next
+    card may already be on its way; that is the board's business and it handles it, but the
+    page's text "look into both drawers" stays until Resume and is lost from the log after 300
+    lines (session.ts:152): write mismatches into the inventory row (`check`).
+
+
+B. THE PRETEND MACHINE (mock.ts) AGAINST THE FIRMWARE: EVERY DIFFERENCE FOUND
+------------------------------------------------------------------------------
+
+ 1  Pairing words. mock: "pair refused: wrong code (n of 3)", "not paired: send 'pair <code>'
+    first". Firmware (ble_logic.h:215-248): "pair: wrong code (...)", "LOCKED. Send 'pair <code>'
+    first; ...", "LOCKED: wrong code three times, wait N s", "LOCKED: too many wrong codes, wait
+    N s", "LOCKED: not paired in time, connection ended", "paired (no code needed: ble_guard is
+    0)". The parser knows both families, the run logic only the mock's (L3).
+ 2  Lock-out. mock: third wrong code drops the link, then a new try at once. Firmware: 30 s,
+    doubling to 16 min, and a `pair` during the lock is answered LOCKED and the link is ended.
+ 3  Not paired within 30 s: firmware ends the connection; mock waits for ever.
+ 4  `pair` when already paired / with ble_guard 0: same word "paired" in the mock, longer line in
+    the firmware. mock accepts any code length; firmware exactly 6 digits.
+ 5  Line order and loss. mock: every line in order, none lost. Firmware (ble_logic.h:57-65,
+    107-122): protocol lines overtake ordinary ones; old ordinary lines are dropped under load
+    and replaced by "(Bluetooth: N lines lost ...)"; the hints, "Resuming at card", "pause: ...",
+    "home needed: ..." and all refusals except "to: card ..." are ORDINARY lines and can be late
+    or lost. No test plays that.
+ 6  Lines printed while no phone is connected: both drop them; but the simulation only drops the
+    link during a look, never during a drop (H1).
+ 7  Board's own reject. mock: only before `card ready` (notFlat). Firmware: also after
+    `card ready` (card moved while waiting) and after `to` (moved during the tilt) (M3).
+ 8  Checks during the tilt (hold_chk: "The card moved before the gate opened"), the wiggle, the
+    purge, the tilt retries, "sensor 1 did not see it pass", "The feeder did not start": not in
+    the mock. They only add PAUSED texts, which the page shows as they are.
+ 9  Count taken back ("is NOT counted any more", sort_logic.cpp:178-186, 478): not in the mock (H3).
+10  resume. mock: takes the card off the platform itself (takeCardOff) and feeds. Firmware:
+    never; a card still seen gives "A card lies on the platform, so no new card is fed", and
+    after a stop while feeding a second pause "A card was on its way ... 'resume' again".
+    The owner forgetting the card is therefore never played.
+11  resume refused. mock: "Nothing is paused.", the tilted-platform line, "'resume counted' is
+    only ...". Firmware also: "Not while a motor is running. ...", "The servos are still moving.
+    Wait a moment.", "Use: resume or resume counted", "Cannot sort: ...", "home needed: ...",
+    slot-table lines (M2).
+12  home. mock: always accepted, at once. Firmware: refused while a sort runs or is paused, takes
+    400 ms and more, and a `sort ask` during it is refused with "The servos are still moving".
+13  drop. mock: "Nothing is paused." Firmware: "No sort is paused." / "Sorting is running. ...".
+14  pause. mock when paused: "Nothing to pause: no sort is running." Firmware: "Already paused.
+    'resume' goes on." (not parsed, M1). During a plain `slot` drop the firmware refuses too.
+15  stop when idle. mock: "Stopped." Firmware: allStop's own text; and `stop` during the first
+    `home` switches the servos off ("'home' is needed again"), which the mock cannot show.
+16  `to` checks, order: mock checks the slot number before the card number, firmware the card
+    number first; the mock demands the card number only when a pairing code is set, the firmware
+    for every line from Bluetooth. `to 3.7 5`: mock refuses, firmware's atoi takes slot 3.
+    (The page only sends whole numbers.)
+17  `to` after a time-out when the card has gone: same line in both. After a time-out the
+    firmware also checks `home needed` again; the mock does not.
+18  Time-out. mock: askToMs 0 = for ever. Firmware: 0 = 5 minutes.
+19  Hint lines after PAUSED: mock "'resume' goes on with the same card number" (wrong: the number
+    is new), firmware "'resume' goes on; a new 'sort' starts afresh." and "The card lies flat and
+    waits for its slot: 'resume' asks for it again.". Not used by the page.
+20  A board reset in mid-run (brown-out when a servo starts is named as a risk in
+    firmware/README.md): numbers start again at 1, `resume` gives "Nothing is paused.", `home`
+    is needed. Not in the mock; on the page it ends in "Forget this run" and Start, which works,
+    but H1 applies to the card that was dropping.
+21  Bluetooth transport itself (packets of 20 to 244 bytes, a packet holding the end of one line
+    and the start of the next, write without response): only LineBuffer and packets() are
+    tested, with made-up pieces; the firmware side (RX: WRITE and WRITE_NR, commands up to 126
+    characters) fits what ble.ts sends (all commands are one packet of at most 15 bytes).
+
+
+C. WHAT IS PUBLISHED
+--------------------
+
+Established from the repository:
+ - No secrets, keys, addresses or pairing codes in app/, firmware/src, the READMEs or the built
+   site (searched). The pairing code is only kept in the phone's localStorage. The simulation's
+   code 471100 is a made-up constant.
+ - No card pictures are tracked or built into the site; test-photos/ is not in git. The PNG files
+   under app/static are the dock template and the icons, made by scripts here.
+ - prices.sample.json is made up and says so in its first field.
+ - cards.json holds, per printing: id, set, number, variant, name, type, supertype, rarity,
+   domains, landscape. No rules text, no pictures, no picture addresses, no prices.
+ - It is built by scripts/build-cards.mjs by program from api.riftcodex.com and from
+   piltoverarchive.com/api/external/v1, and the file names both in its "source" field.
+ - The repo's own notes are against that for the second source: scripts/build-prices.mjs:11-13
+   says Piltover Archive's "terms forbid automated collection"; docs/concept/
+   phone-reader-research.txt:80-81 quotes "personal, non-commercial use; forbids automated
+   systems ... to overload or scrape the Service". Yet build-cards.mjs collects from it by
+   program, and the result (the 219 RAD, VEN and OGN printings without "/total" in their id come
+   from that source alone: nearly the whole Radiance set) is published on GitHub Pages and in a repository under GPL-3 (LICENSE), which
+   offers the file to everybody under a licence the author cannot give for it.
+ - Riftcodex: the notes say "No licence, no terms" (line 71). Riot: the notes quote the policy
+   "Your App may only use Riftbound assets (including cards) provided by the Riot [API]"
+   (lines 56-60). The site is a public app that ships card names and numbers not taken from
+   that API.
+ - The two reader models come from the npm package @gutenye/ocr-models (PP-OCRv4, Apache-2.0 as
+   far as the package says); the published site carries them without a licence text or notice.
+Not established (no web requests were made): what the three sites' terms say today, whether a
+list of names and numbers is protected at all where the owner lives (plain facts usually are
+not; a collected database can be), and whether the repository is public (GitHub Pages on a free
+account needs that).
+Advice: until the owner has read the terms: take the Piltover-only entries (that is Radiance) out of the
+published file, or keep the list out of the site and load it on the phone from a file the owner
+picks; add a NOTICE for the models; say
+in the README where the card data comes from and that the GPL covers the code, not the data.
+
+
+D. CHECKED AND FOUND SOUND
+--------------------------
+
+ - Line joining (link.ts:33-45): pieces cut anywhere, CR LF across packets, split UTF-8, rubbish
+   without a line end. Notifications arrive in order in Chrome; commands are all one packet.
+ - The `turn` rule in onReady: after the look nothing is awaited before the answer is fixed, and
+   `to` carries the number of the `card ready` line that started the look; the firmware checks
+   it (sort_logic.cpp:253). No way was found for an answer to reach another card through the
+   page's own logic; H2, H6 and H7 are wrong answers for the right number.
+ - After `pause`, `stop`, a lost link the firmware refuses or does not get a `to`, also one
+   already on its way (askAgain_ / waitingSlot_), except after its own time-out (H5).
+ - Planner: only whole drawers 1 to 10 leave the page; value lines at their exact borders
+   (below is exclusive), no price, price not a number, two domains, no domain, unknown rarity,
+   reject drawer 0 or out of range, a row naming the reject drawer: all end in the reject drawer
+   or a stop. Wrong tables block Start.
+ - Full order (passes.ts): 3,000 random plans (2 to 10 drawers, 1 to 200 kinds, piles turned over
+   or not, cards outside the order, duplicates) all ended in order. Only the estimate is off (L1).
+ - Drawer capacity: a card for a full drawer is not sent; a drawer never gets more than its
+   number as long as the counts are right (H1 and H3 make them wrong by one each time).
+ - Service worker: file list, base path, cache per version, no reload by itself with one tab.
+ - Model memory: tensors and results are released after every run (browser.ts:35-44).

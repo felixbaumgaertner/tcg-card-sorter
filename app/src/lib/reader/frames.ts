@@ -8,9 +8,21 @@ export interface FrameSource {
 	currentTime: number;
 	readyState: number;
 	ended?: boolean;
-	requestVideoFrameCallback?: (done: (now: number, meta: { mediaTime: number }) => void) => number;
+	requestVideoFrameCallback?: (done: (now: number, meta: FrameMeta) => void) => number;
 	cancelVideoFrameCallback?: (handle: number) => void;
 }
+
+/** What the browser says about a picture. Times are on the clock of `performance.now()`. */
+export interface FrameMeta {
+	mediaTime: number;
+	/** When the camera took it (camera streams in Chrome). */
+	captureTime?: number;
+	/** When the browser handed it to the screen. */
+	presentationTime?: number;
+}
+
+/** Without a capture time: a picture shown this soon after the look began may have been taken before it. */
+export const PIPELINE_MS = 300;
 
 export class StaleCamera extends Error {
 	constructor(waited: number) {
@@ -20,10 +32,11 @@ export class StaleCamera extends Error {
 }
 
 /**
- * Resolves when the video shows a picture newer than the one it showed at the call.
- * Rejects with `StaleCamera` if none comes in time.
+ * Resolves when the video shows a picture that the camera TOOK after `since` (default: the call).
+ * After a stall browsers hand out pictures that waited in the pipeline; those still show the
+ * previous card and are passed over. Rejects with `StaleCamera` if no fresh one comes in time.
  */
-export function nextFrame(video: FrameSource, timeoutMs = 1500): Promise<void> {
+export function nextFrame(video: FrameSource, timeoutMs = 1500, since: number = performance.now()): Promise<void> {
 	return new Promise((resolve, reject) => {
 		if (video.readyState < 2 || video.ended) return reject(new StaleCamera(0));
 		const before = video.currentTime;
@@ -41,13 +54,25 @@ export function nextFrame(video: FrameSource, timeoutMs = 1500): Promise<void> {
 		};
 		const timer = setTimeout(() => finish(false), timeoutMs);
 		if (video.requestVideoFrameCallback) {
-			handle = video.requestVideoFrameCallback(() => {
-				handle = 0;
-				finish(true);
-			});
+			const wait = () => {
+				handle = video.requestVideoFrameCallback!((now, meta) => {
+					handle = 0;
+					const taken = meta?.captureTime ?? (meta?.presentationTime ?? now) - PIPELINE_MS;
+					if (taken >= since) finish(true);
+					else wait();
+				});
+			};
+			wait();
 		} else {
 			// Older browsers: the video's clock moves on with every new picture.
-			poll = setInterval(() => video.currentTime !== before && finish(true), 20);
+			// No times to go by: the second new picture, so that one already on its way does not count.
+			let seen = before;
+			let fresh = 0;
+			poll = setInterval(() => {
+				if (video.currentTime === seen) return;
+				seen = video.currentTime;
+				if (++fresh >= 2) finish(true);
+			}, 20);
 		}
 	});
 }

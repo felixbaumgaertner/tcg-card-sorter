@@ -120,7 +120,8 @@ export interface PassEstimate {
 /** What a full-order sort of this stack costs. `capacity[i]` belongs to drawer i + 1; 0 = no limit. */
 export function estimate(plan: PassPlan, stack: string[], capacity: number[], hopper: number, secondsPerCard: number): PassEstimate {
 	const played = runPasses(plan, stack);
-	const cards = stack.length - played.rejected.length / plan.passes;
+	// A rejected card leaves the stack in pass 1 and is listed once.
+	const cards = stack.length - played.rejected.length;
 	let fullStops = 0;
 	for (const counts of played.perPass) {
 		counts.forEach((n, i) => {

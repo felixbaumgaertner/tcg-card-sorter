@@ -44,6 +44,8 @@ export interface Line {
 	text: string;
 	/** Average certainty of the characters, 0 to 1. */
 	confidence: number;
+	/** Certainty of each character of `text`, 0 to 1. */
+	scores: number[];
 	box: Box;
 	/** True if the box was read the other way up to get this text. */
 	flip: boolean;
@@ -359,10 +361,11 @@ export function parseDictionary(fileText: string): string[] {
  * The recognition model answers with one guess per narrow slice of the line. Repeated guesses
  * and "no character" slices are dropped; what remains is the text.
  */
-export function decodeLine(output: ModelOutput, chars: string[]): { text: string; confidence: number } {
+export function decodeLine(output: ModelOutput, chars: string[]): { text: string; confidence: number; scores: number[] } {
 	const steps = output.dims[1];
 	const classes = output.dims[2];
 	let text = '';
+	const scores: number[] = [];
 	let sum = 0;
 	let n = 0;
 	let last = 0;
@@ -378,13 +381,20 @@ export function decodeLine(output: ModelOutput, chars: string[]): { text: string
 			}
 		}
 		if (best !== 0 && best !== last) {
-			text += chars[best] ?? '';
+			const char = chars[best] ?? '';
+			text += char;
+			// One score per character of the text (a class without a character adds none).
+			for (let i = 0; i < char.length; i++) scores.push(bestValue);
 			sum += bestValue;
 			n++;
+		} else if (best !== 0 && scores.length && bestValue > scores[scores.length - 1]) {
+			// The same character over several slices: its best slice counts.
+			sum += bestValue - scores[scores.length - 1];
+			scores[scores.length - 1] = bestValue;
 		}
 		last = best;
 	}
-	return { text, confidence: n ? sum / n : 0 };
+	return { text, confidence: n ? sum / n : 0, scores };
 }
 
 // --- all steps ----------------------------------------------------------------------------------
@@ -493,8 +503,8 @@ async function readOnce(pic: Picture, models: Models, options: ReadOptions): Pro
 	for (const { box, flip } of candidates) {
 		const input = lineInput(pic, box, flip);
 		const out = await models.recognition(input.data, [1, 3, LINE_HEIGHT, input.width]);
-		const { text, confidence } = decodeLine(out, models.chars);
-		if (text) read.push({ text, confidence, box, flip });
+		const { text, confidence, scores } = decodeLine(out, models.chars);
+		if (text) read.push({ text, confidence, scores, box, flip });
 		// The code is all that is wanted; the remaining lines are not worth the time.
 		if (accept?.(text)) {
 			flipped = flip;

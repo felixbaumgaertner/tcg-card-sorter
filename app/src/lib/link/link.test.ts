@@ -19,7 +19,7 @@ describe('lines from the machine', () => {
 		expect(parseLine('card done 12 slot 4 (rejected) | 1795 ms | 7 so far')).toMatchObject({ byBoard: true, count: 7 });
 		expect(parseLine('home needed: the servos have not been set level since power-on')).toMatchObject({ kind: 'home' });
 		expect(parseLine('Resuming at card 9, which still lies on the platform.')).toEqual({ kind: 'resuming', card: 9 });
-		for (const refusal of ['A card is still on the tilted platform and the gate is open. Take it out', 'Slot 3: the angles are not set', 'Cannot sort: the corner sensors are not calibrated.', "'resume counted' is only for a pause", 'Nothing is paused.']) expect(parseLine(refusal)).toMatchObject({ kind: 'resumeRefused' });
+		for (const refusal of ["Not started: the sorter hub is switched off (hub 0)", 'Not started (hub 1): a card lies on the platform. Take it off first.', 'Sensor 1 sees a card: it is stuck in the rollers.', 'A card is caught under the gate (it had not fully left) and is NOT counted.', 'A card lies on the platform. Take it off first: the servos will JUMP', 'A card is still on the tilted platform and the gate is open. Take it out', 'Slot 3: the angles are not set', 'Cannot sort: the corner sensors are not calibrated.', "'resume counted' is only for a pause", 'Nothing is paused.']) expect(parseLine(refusal)).toMatchObject({ kind: 'resumeRefused' });
 		expect(parseLine('LOCKED: not paired in time, connection ended')).toMatchObject({ kind: 'locked' });
 		expect(parseLine('to: card number missing. Send')).toMatchObject({ kind: 'refused' });
 		expect(parseLine('card done 12 slot 4')).toEqual({ kind: 'done', card: 12, slot: 4, ms: null, byBoard: false, count: null });
@@ -30,7 +30,18 @@ describe('lines from the machine', () => {
 		expect(parseLine('Run finished: 20 sorted, 1 rejected, 0 flagged, 2 pauses.')).toMatchObject({ kind: 'finished' });
 		expect(parseLine('Resuming at card 5.')).toEqual({ kind: 'resuming', card: 5 });
 		expect(parseLine('No card is waiting for a slot.')).toMatchObject({ kind: 'refused' });
-		expect(parseLine('pair refused: wrong code (1 of 3)')).toMatchObject({ kind: 'locked' });
+		expect(parseLine('pair: wrong code (6 digits, printed')).toMatchObject({ kind: 'locked' });
+		expect(parseLine('PAUSED at card 9 (7 sorted, 1 rejected so far): Stopped.')).toMatchObject({ kind: 'paused', card: 9, count: 8 });
+		expect(parseLine('Not started (hub 1): the servos are not homed. Empty the platform, then \'home\'.').kind).toBe('home');
+		expect(parseLine('paired (no code needed: ble_guard is 0)')).toEqual({ kind: 'paired' });
+		expect(parseLine('sorter: paused, card number 18, 17 sorted, 2 rejected, 1 flagged, 3 pauses')).toEqual({ kind: 'status', state: 'paused', card: 18, counted: 19 });
+		expect(parseLine('sorter: asking, card number 4, 3 of 500 done, 2 sorted, 1 rejected, 0 flagged, 0 pauses')).toMatchObject({ kind: 'status', counted: 3 });
+		expect(parseLine('sorter: idle')).toEqual({ kind: 'status', state: 'idle', card: null, counted: null });
+		expect(parseLine('cards per slot since power-on: 1 2 3 4 5 | 6 7 8 9 10')).toEqual({ kind: 'slots', perSlot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
+		expect(parseLine('count: 12 done, last card 15 slot 3, slots 1 2 3 0 0 0 0 0 0 6')).toEqual({ kind: 'count', counted: 12, perSlot: [0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 6] });
+		expect(parseLine('card undone 9 slot 3 | 8 so far')).toEqual({ kind: 'undone', card: 9, slot: 3, count: 8 });
+		expect(parseLine('to: card 7 is not the waiting card (9).')).toEqual({ kind: 'refused', text: 'to: card 7 is not the waiting card (9).', card: 7 });
+		for (const refusal of ['The servos are still moving. Wait a moment.', "Not while a motor is running. Type 'stop' first.", "Sorting is running. Type 'stop' first.", "Already paused. 'resume' goes on.", "A sort is paused: 'resume' levels", 'No sort is paused.', 'Use: resume   or   resume counted']) expect(parseLine(refusal)).toMatchObject({ kind: 'resumeRefused' });
 		expect(parseLine("not paired: send 'pair <code>' first")).toMatchObject({ kind: 'locked' });
 		expect(parseLine('not paired in time: connection ended')).toMatchObject({ kind: 'locked' });
 		expect(parseLine('(Bluetooth: 3 lines lost, the phone took them too slowly)')).toMatchObject({ kind: 'lost', lines: 3 });
@@ -64,8 +75,9 @@ describe('pretend machine', () => {
 	beforeEach(() => vi.useFakeTimers());
 	afterEach(() => vi.useRealTimers());
 
-	async function machine(options = {}) {
-		const m = new MockMachine({ feedMs: 100, cycleMs: 200, askToMs: 1000, stack: 5, ...options });
+	async function machine(options: ConstructorParameters<typeof MockMachine>[0] = {}) {
+		// Like typing on USB (`to` without a card number) unless the test pairs as a phone does.
+		const m = new MockMachine({ feedMs: 100, cycleMs: 200, askToMs: 1000, stack: 5, usb: !options.pairCode, ...options });
 		const lines: string[] = [];
 		m.onLine = (l) => lines.push(l);
 		await m.open();
@@ -108,7 +120,7 @@ describe('pretend machine', () => {
 		await go(101);
 		await m.send('stop');
 		await go(1);
-		expect(lines.slice(2)).toEqual(['PAUSED at card 1 (0 sorted, 0 rejected so far): Stopped.', "  'resume' goes on with the same card number; a new 'sort' starts afresh."]);
+		expect(lines.slice(2)).toEqual(['PAUSED at card 1 (0 sorted, 0 rejected so far): Stopped.', "  'resume' goes on; a new 'sort' starts afresh."]);
 		await m.send('resume');
 		await go(101);
 		expect(lines.slice(4)).toEqual(['Resuming at card 2, which still lies on the platform.', 'card ready 2']);
@@ -137,7 +149,8 @@ describe('pretend machine', () => {
 		await go(101);
 		await m.send('to 2');
 		await go(201);
-		expect(lines.at(-1)).toMatch(/^PAUSED at card 1 .*did not leave the platform/);
+		expect(lines.at(-2)).toMatch(/^PAUSED at card 1 .*did not leave the platform/);
+		expect(lines.at(-1)).toMatch(/'resume counted'/);
 		// The card still hangs on the tilted platform: resume is refused until it is taken out.
 		await m.send('resume');
 		await go(1);
@@ -151,6 +164,11 @@ describe('pretend machine', () => {
 		await go(201);
 		expect(lines.at(-1)).toMatch(/NOT counted/);
 		m.options.faults = { ...m.options.faults, stillSeen: 0, jam: 1 };
+		// The board never moves a card by itself: forgotten on the platform, it pauses again.
+		await m.send('resume');
+		await go(1);
+		expect(lines.at(-2)).toMatch(/A card lies on the platform, so no new card is fed/);
+		m.takeCardOff();
 		await m.send('resume');
 		await go(101);
 		expect(lines.at(-1)).toMatch(/No card reached the platform/);
@@ -159,7 +177,7 @@ describe('pretend machine', () => {
 		await go(101);
 		await m.send('to 2');
 		await go(301);
-		expect(lines.at(-1)).toMatch(/^PAUSED at card 5 \(1 sorted, 0 rejected so far\): The feeder stopped/);
+		expect(lines.at(-1)).toMatch(/^PAUSED at card 6 \(1 sorted, 0 rejected so far\): The feeder stopped/);
 		expect(m.drawers[2]).toEqual([1]);
 	});
 
@@ -199,11 +217,11 @@ describe('pretend machine', () => {
 		const { m, lines } = await machine({ pairCode: '471100' });
 		await m.send('sort ask');
 		await go(1);
-		expect(lines[0]).toMatch(/^not paired/);
+		expect(lines[0]).toMatch(/^LOCKED\. Send 'pair <code>' first/);
 		await m.send('pair 123456');
 		await m.send('pair 471100');
 		await go(1);
-		expect(lines.slice(1)).toEqual(['pair refused: wrong code (1 of 3)', 'paired']);
+		expect(lines.slice(1)).toEqual(["pair: wrong code (6 digits, printed on the USB line at start-up; 'ble' on USB shows it)", 'paired']);
 		let closed = '';
 		m.onClose = (why) => (closed = why);
 		await m.reconnect();
@@ -225,7 +243,7 @@ describe('pretend machine', () => {
 		await m.reconnect();
 		await m.send('resume');
 		await go(1);
-		expect(lines.at(-1)).toMatch(/^not paired/);
+		expect(lines.at(-1)).toMatch(/^LOCKED\. Send/);
 		await m.send('pair 471100');
 		await m.send('resume');
 		await go(1);
@@ -270,7 +288,15 @@ describe('pretend machine', () => {
 		await m.send('sort ask 1');
 		await go(1);
 		expect(lines.at(-1)).toMatch(/^home needed:/);
+		// After power-on the servos are limp: `home` alone moves nothing, the owner levels them by hand.
 		await m.send('home');
+		await go(1);
+		expect(lines.at(-1)).toMatch(/^home: nobody knows where the servos stand .*'home level'/);
+		expect(parseLine(lines.at(-1)!).kind).toBe('level');
+		await m.send('sort ask 1');
+		await go(1);
+		expect(lines.at(-1)).toMatch(/^home needed:/);
+		await m.send('home level');
 		await m.send('sort ask 1');
 		await go(101);
 		await m.send('to 2 1');
@@ -315,5 +341,181 @@ describe('pretend machine', () => {
 		await go(1);
 		expect(lines.at(-1)).toMatch(/^The paused run is forgotten/);
 		expect(m.paused).toBe(false);
+	});
+
+	it('pairing as the board does it: 6 digits, lock-out that doubles, 30 s to pair', async () => {
+		const { m, lines } = await machine({ pairCode: '471100' });
+		let closed = 0;
+		m.onClose = () => closed++;
+		for (const code of ['4711', '4711000', '000000']) await m.send(`pair ${code}`);
+		await go(1);
+		expect(lines.slice(0, 3).map((l) => l.slice(0, 12))).toEqual(['pair: wrong ', 'pair: wrong ', 'LOCKED: wron']);
+		expect(lines[2]).toBe('LOCKED: wrong code three times, wait 30 s');
+		expect(closed).toBe(1);
+		// During the lock even the right code is refused and the link ended.
+		await m.reconnect();
+		await m.send('pair 471100');
+		await go(1);
+		expect(lines.at(-1)).toMatch(/^LOCKED: too many wrong codes, wait \d+ s/);
+		expect(closed).toBe(2);
+		await go(30_000);
+		await m.reconnect();
+		await m.send('pair 471100');
+		await m.send('pair 471100');
+		await go(1);
+		expect(lines.slice(-2)).toEqual(['paired', 'paired']);
+		// A phone that connects and does not pair is put out after 30 s.
+		await m.reconnect();
+		await go(30_001);
+		expect(lines.at(-1)).toBe('LOCKED: not paired in time, connection ended');
+		expect(closed).toBe(3);
+		// Without the guard any `pair` gets the long answer.
+		const open = await machine({ pairCode: null });
+		await open.m.send('pair 1');
+		await go(1);
+		expect(open.lines).toEqual(['paired (no code needed: ble_guard is 0)']);
+	});
+
+	it('home, pause, drop and stop answer as the console does', async () => {
+		const { m, lines } = await machine({ needHome: true, homeMs: 400 });
+		const say = async (line: string) => (await m.send(line), await go(1), lines.at(-1));
+		expect(await say('drop')).toBe('No sort is paused.');
+		expect(await say('pause')).toBe('Nothing to pause: no sort is running.');
+		expect(await say('resume')).toBe('Nothing is paused.');
+		expect(await say('resume now')).toBe('Use: resume   or   resume counted');
+		expect(await say('home')).toMatch(/^home: nobody knows/);
+		expect(await say('home level')).toMatch(/^First 'home' since power-on/);
+		expect(await say('sort ask')).toBe('The servos are still moving. Wait a moment.');
+		await go(400);
+		await m.send('sort ask');
+		await go(50);
+		expect(await say('home')).toMatch(/^Not while a motor is running/);
+		expect(await say('sort ask')).toBe("Sorting is running. Type 'stop' first.");
+		expect(await say('drop')).toBe("Sorting is running. Type 'stop' first.");
+		await go(60); // card ready 1
+		await m.send('pause');
+		await go(1);
+		expect(lines.at(-1)).toBe('PAUSED at card 1 (0 sorted, 0 rejected so far): Paused on request.');
+		expect(await say('pause')).toBe("Already paused. 'resume' goes on.");
+		expect(await say('home')).toMatch(/^A sort is paused: 'resume' levels/);
+		expect(await say('to 3 1')).toMatch(/^No card is waiting for a slot: the run is paused/);
+		expect(await say('to 3.7 5')).toMatch(/^No card is waiting/);
+	});
+
+	it('a stop while a card is fed: the hint, and one more pause at resume', async () => {
+		const { m, lines } = await machine();
+		await m.send('sort ask');
+		await go(50);
+		await m.send('stop');
+		await go(1);
+		expect(lines.slice(-2)).toEqual([
+			"  A card was on its way: take it off the platform or out of the rollers and put it back on the stack before 'resume'.",
+			"  'resume' goes on; a new 'sort' starts afresh."
+		]);
+		await m.send('resume');
+		await go(1);
+		expect(lines.at(-1)).toMatch(/^PAUSED at card 2 .*A card was on its way when the run stopped/);
+		await m.send('resume');
+		await go(101);
+		expect(lines.at(-1)).toBe('card ready 3');
+		expect(m.stack).toHaveLength(4);
+	});
+
+	it('the card moves while it waits or during the tilt: own reject, or a pause with the gate shut', async () => {
+		const a = await machine({ faults: { movedTilt: 1 }, rejectSlot: 10 });
+		await a.m.send('sort ask 1');
+		await go(101);
+		await a.m.send('to 4');
+		await go(400);
+		expect(a.lines.slice(2)).toEqual(['card 1 moved on the platform before the gate opened: rejected into slot 10', 'card done 1 slot 10 (rejected) | 200 ms | 1 of 1', 'Run finished: 0 sorted, 1 rejected, 0 flagged, 0 pauses.']);
+		expect(a.m.drawers[4]).toEqual([]);
+		const b = await machine({ faults: { movedAsk: 1 } });
+		await b.m.send('sort ask 1');
+		await go(110);
+		expect(b.lines.at(-1)).toMatch(/^PAUSED at card 1 .*moved on the platform before the gate opened/);
+		await b.m.send('to 4');
+		await go(1);
+		expect(b.lines.at(-1)).toBe('No card is waiting for a slot.');
+	});
+
+	it('a counted card that slid back is un-counted at resume', async () => {
+		const { m, lines } = await machine({ faults: { odd: 1, slidBack: 1 }, hasCount: true });
+		await m.send('sort ask 2');
+		await go(101);
+		await m.send('to 3');
+		await go(201);
+		expect(m.drawers[3]).toEqual([1]);
+		expect(m.counted).toBe(1);
+		await m.send('resume');
+		await go(1);
+		expect(lines.slice(-3)).toEqual([
+			'Resuming at card 2.',
+			'card undone 1 slot 3 | 0 of 2',
+			expect.stringMatching(/^PAUSED at card 2 \(0 sorted, 0 rejected so far\): The card counted before the pause is back on the platform: it is NOT counted any more/)
+		]);
+		expect(m.drawers[3]).toEqual([]);
+		expect(m.platform).toBe(1);
+		expect(m.counted).toBe(0);
+		await m.send('status');
+		await m.send('count');
+		await go(1);
+		expect(lines.slice(-3)).toEqual(['sorter: paused, card number 2, 0 of 2 done, 0 sorted, 0 rejected, 0 flagged, 2 pauses', 'cards per slot since power-on: 0 0 0 0 0 | 0 0 0 0 0', 'count: 0 done, last card 0 slot 0, slots 0 0 0 0 0 0 0 0 0 0']);
+	});
+
+	it('protocol lines overtake ordinary ones; lost ordinary lines are reported', async () => {
+		const { m, lines } = await machine({ lateMs: 200 });
+		await m.send('sort ask');
+		await go(101);
+		expect(lines).toEqual(['card ready 1']); // "Sorting until stopped..." is still on its way
+		await go(110);
+		expect(lines[1]).toMatch(/^Sorting until stopped/);
+		const lossy = await machine({ faults: { lostLine: 1 } });
+		await lossy.m.send('sort ask');
+		await go(101);
+		lossy.m.options.faults = { ...lossy.m.options.faults, lostLine: 0 };
+		await lossy.m.send('status');
+		await go(1);
+		expect(lossy.lines.slice(0, 2)).toEqual(['card ready 1', '(Bluetooth: 1 lines lost, the phone took them too slowly)']);
+	});
+
+	it('a reset of the board: numbers start at 1 again, home is needed, nothing is paused', async () => {
+		const { m, lines } = await machine({ needHome: true });
+		await m.send('home');
+		await m.send('sort ask');
+		await go(101);
+		let closed = false;
+		m.onClose = () => (closed = true);
+		m.reset();
+		expect(closed).toBe(true);
+		await m.reconnect();
+		await m.send('resume');
+		await go(1);
+		expect(lines.at(-1)).toBe('Nothing is paused.');
+		await m.send('sort ask');
+		await go(1);
+		expect(lines.at(-1)).toMatch(/^home needed:/);
+	});
+
+	it('lines cut into Bluetooth packets anywhere come out whole', async () => {
+		const { m, lines } = await machine({ faults: { odd: 1 } });
+		const whole: string[] = [];
+		const buffer = new LineBuffer();
+		const enc = new TextEncoder();
+		let carry = new Uint8Array(0);
+		// Every line is cut into pieces of 20 bytes that also hold the start of the next line.
+		m.onLine = (l) => {
+			lines.push(l);
+			const bytes = new Uint8Array([...carry, ...enc.encode(l + '\r\n')]);
+			let at = 0;
+			for (; at + 20 <= bytes.length; at += 20) whole.push(...buffer.push(bytes.slice(at, at + 20)));
+			carry = bytes.slice(at);
+		};
+		await m.send('sort ask 2');
+		await go(101);
+		await m.send('to 3');
+		await go(300);
+		whole.push(...buffer.push(carry));
+		expect(whole).toEqual(lines);
+		expect(lines.length).toBeGreaterThan(3);
 	});
 });

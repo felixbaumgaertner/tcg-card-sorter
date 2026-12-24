@@ -48,20 +48,30 @@ export type MachineEvent =
 	| { kind: 'ready'; card: number }
 	/** `count`: how many cards of this run the board has counted, this one included (null: an older board). */
 	| { kind: 'done'; card: number; slot: number; ms: number | null; byBoard: boolean; count: number | null }
-	| { kind: 'paused'; text: string; card: number | null }
+	| { kind: 'paused'; text: string; card: number | null; count: number | null }
 	/** Rule R2: the card left at an unusual time; the named drawers should be looked at. */
 	| { kind: 'check'; text: string; card: number | null; drawer: number }
 	| { kind: 'finished'; text: string }
 	| { kind: 'resuming'; card: number }
 	/** The board did not take a `to`. */
-	| { kind: 'refused'; text: string }
+	| { kind: 'refused'; text: string; card: number | null }
 	/** The board did not take a `resume`: nothing moved, the run is still paused. */
 	| { kind: 'resumeRefused'; text: string }
 	/** The servos are not homed since power-on: empty platform, then `home`. */
 	| { kind: 'home'; text: string }
+	/** After power-on nobody knows where the servos stand: the owner levels them BY HAND, then `home level`. */
+	| { kind: 'level'; text: string }
 	/** Pairing guard. */
 	| { kind: 'locked'; text: string }
 	| { kind: 'paired' }
+	/** The board took a count back (asked-for line `card undone <n> slot <s>`). */
+	| { kind: 'undone'; card: number; slot: number; count: number | null }
+	/** From `status`: the sorter's state and its counts for this run (null: no run). */
+	| { kind: 'status'; state: string; card: number | null; counted: number | null }
+	/** Asked-for line `count: <k> done, last card <n> slot <s>, slots <c1> ... <c10>`: this run's counts. */
+	| { kind: 'count'; counted: number; perSlot: number[] }
+	/** From `status`: cards per slot since power-on, index 1..10. */
+	| { kind: 'slots'; perSlot: number[] }
 	/** `pause` was taken: the PAUSED line follows when the card in work is done. */
 	| { kind: 'pausing'; text: string }
 	/** The board threw away lines because the phone took them too slowly. */
@@ -75,9 +85,17 @@ export function parseLine(line: string): MachineEvent {
 	if (m) return { kind: 'ready', card: Number(m[1]) };
 	m = text.match(/^card done (\d+) slot (\d+)( \(rejected\))?(?:\s*\|\s*(\d+) ms)?(?:\s*\|\s*(\d+) (?:of \d+|so far))?/);
 	if (m) return { kind: 'done', card: Number(m[1]), slot: Number(m[2]), ms: m[4] ? Number(m[4]) : null, byBoard: Boolean(m[3]), count: m[5] ? Number(m[5]) : null };
+	m = text.match(/^card undone (\d+) slot (\d+)(?:\s*\|\s*(\d+) (?:of \d+|so far))?/);
+	if (m) return { kind: 'undone', card: Number(m[1]), slot: Number(m[2]), count: m[3] ? Number(m[3]) : null };
+	m = text.match(/^sorter: ([^,]+)(?:, card number (\d+),.*?(\d+) sorted, (\d+) rejected)?/);
+	if (m) return { kind: 'status', state: m[1].trim().toLowerCase(), card: m[2] ? Number(m[2]) : null, counted: m[3] ? Number(m[3]) + Number(m[4]) : null };
+	m = text.match(/^count: (\d+) done, last card \d+ slot \d+, slots ((?:\d+ ){9}\d+)/);
+	if (m) return { kind: 'count', counted: Number(m[1]), perSlot: [0, ...m[2].split(' ').map(Number)] };
+	m = text.match(/^cards per slot since power-on: ((?:\d+ ){4}\d+) \| ((?:\d+ ){4}\d+)/);
+	if (m) return { kind: 'slots', perSlot: [0, ...`${m[1]} ${m[2]}`.split(' ').map(Number)] };
 	if (text.startsWith('PAUSED')) {
-		m = text.match(/^PAUSED at card (\d+)/);
-		return { kind: 'paused', text, card: m ? Number(m[1]) : null };
+		m = text.match(/^PAUSED at card (\d+)(?: \((\d+) sorted, (\d+) rejected so far\))?/);
+		return { kind: 'paused', text, card: m ? Number(m[1]) : null, count: m?.[2] ? Number(m[2]) + Number(m[3]) : null };
 	}
 	m = text.match(/^CHECK drawer (\d+)/);
 	if (m) {
@@ -87,15 +105,20 @@ export function parseLine(line: string): MachineEvent {
 	if (text.startsWith('Run finished')) return { kind: 'finished', text };
 	m = text.match(/^Resuming at card (\d+)/);
 	if (m) return { kind: 'resuming', card: Number(m[1]) };
-	if (/^(No card is waiting for a slot|The card no longer lies flat|Slots are numbered|to: card)/.test(text)) return { kind: 'refused', text };
+	if (/^(No card is waiting for a slot|The card no longer lies flat|Slots are numbered|to: )/.test(text)) {
+		const c = text.match(/^to: card (\d+) is not/);
+		return { kind: 'refused', text, card: c ? Number(c[1]) : null };
+	}
 	if (/^(pair refused|not paired|pair: wrong|LOCKED)/.test(text)) return { kind: 'locked', text };
 	if (text.startsWith('pause:')) return { kind: 'pausing', text };
 	if (text.startsWith('Nothing to pause')) return { kind: 'resumeRefused', text };
-	if (text.startsWith('home needed:')) return { kind: 'home', text };
-	if (/^(A card is still on the tilted platform|Slot \d+:|Cannot sort:|'resume counted' is only|Nothing is paused)/.test(text)) return { kind: 'resumeRefused', text };
+	if (text.startsWith('home needed:') || /^Not started \(hub 1\): the servos are not homed/.test(text) || text.startsWith("Type 'home' first")) return { kind: 'home', text };
+	if (text.startsWith('home: nobody knows')) return { kind: 'level', text };
+	// Refusals of a start, a resume, a pause, a drop or a home: nothing moved.
+	if (/^(Not started|Sensor 1 sees a card|A card is caught under the gate|A card lies on the platform\. Take it off first|A card is still on the tilted platform|Slot \d+:|Cannot sort:|'resume counted' is only|Nothing is paused|The servos are still moving|Not while a motor is running|Sorting is running|Already paused|A sort is paused|No sort is paused|Use: resume|'home' is)/.test(text)) return { kind: 'resumeRefused', text };
 	m = text.match(/^\(Bluetooth: (\d+) lines? lost/);
 	if (m) return { kind: 'lost', lines: Number(m[1]), text };
-	if (text === 'paired') return { kind: 'paired' };
+	if (/^paired\b/.test(text)) return { kind: 'paired' };
 	return { kind: 'other', text };
 }
 
@@ -115,5 +138,10 @@ export const command = {
 	drop: () => 'drop',
 	/** Once after power-on, platform empty: both servos jump to level. */
 	home: () => 'home',
-	stop: () => 'stop'
+	/** Only after the owner said that platform and gate stand level and the platform is empty. */
+	homeLevel: () => 'home level',
+	stop: () => 'stop',
+	status: () => 'status',
+	/** Asked of the firmware; not there yet. */
+	count: () => 'count'
 };

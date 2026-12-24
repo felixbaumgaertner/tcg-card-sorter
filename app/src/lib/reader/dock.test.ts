@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { cardByPrint } from '../cards';
+import { cardByPrint, cards, lookalikeCards } from '../cards';
 import { readCard } from './card';
-import { cutStrip, defaultDock, readDock, stripCorners, stripPlaces, type Turn } from './dock';
+import { cutStrip, defaultDock, readDock, readNameZone, stripCorners, stripPlaces, type Turn } from './dock';
+import { nameWitness } from './name';
 import { CARD, PLATFORM } from './geometry';
 import type { Matrix } from './plane';
 import type { Picture } from './reader';
@@ -79,10 +80,17 @@ const allPlays = [
 const plays = allPlays.slice(0, Number(process.env.PLAYS ?? 1));
 const known = (code: { set: string; number: string; total: string | null }) => cardByPrint(code.set, code.number, code.total) !== undefined;
 
-describe.skipIf(!havePhotos)('dock reading on the test photos', () => {
-	it('reads the code from the strips', { timeout: 1_800_000 }, async () => {
+interface Pose {
+	file: string;
+	photo: Picture;
+	layoutToPhoto: Matrix;
+}
+let placing: Promise<{ models: Awaited<ReturnType<typeof loadModels>>; poses: Pose[] }> | null = null;
+/** The photos with the card's place in each, found once for all tests here. */
+function placed() {
+	placing ??= (async () => {
 		const models = await loadModels();
-		const poses: { file: string; photo: Picture; layoutToPhoto: Matrix }[] = [];
+		const poses: Pose[] = [];
 		for (const file of Object.keys(photoCodes)) {
 			const photo = await loadPhoto(file);
 			const free = await readCard(photo, models);
@@ -91,6 +99,14 @@ describe.skipIf(!havePhotos)('dock reading on the test photos', () => {
 			// The free search may have turned the picture; its box is back in the photo, its flip is not affected.
 			poses.push({ file, photo, layoutToPhoto: layoutFromCode(free.codeBox, line.flip, sideways.has(file)) });
 		}
+		return { models, poses };
+	})();
+	return placing;
+}
+
+describe.skipIf(!havePhotos)('dock reading on the test photos', () => {
+	it('reads the code from the strips', { timeout: 1_800_000 }, async () => {
+		const { models, poses } = await placed();
 
 		const table: string[] = ['px/mm  frame        right unread WRONG  strip ms  search ms'];
 		const wrongs: string[] = [];
@@ -119,7 +135,8 @@ describe.skipIf(!havePhotos)('dock reading on the test photos', () => {
 							photo: pose.photo,
 							layoutToPhoto: pose.layoutToPhoto
 						});
-						const read = await readDock(frame, dock, models, { ...defaultDock, fallback: false, known });
+						// Certainty limits off here: this table is about what the strips can show at all.
+						const read = await readDock(frame, dock, models, { ...defaultDock, fallback: false, minConfidence: 0, minChar: 0, known });
 						n++;
 						ms += read.ms;
 						const want = photoCodes[pose.file];
@@ -154,6 +171,98 @@ describe.skipIf(!havePhotos)('dock reading on the test photos', () => {
 		// A wrong code is the one thing that must not happen.
 		expect(wrongs).toEqual([]);
 		for (const p of [10, 14, 20]) if (rightAt[p] !== undefined) expect(rightAt[p]).toBeGreaterThan(0.9);
+	});
+});
+
+// How sure is the reader of a right code, what does a second, different cut of the strip give, and
+// what does the name on the card say? This is the measurement behind the limits in defaultDock
+// and behind the "name" and "strict" settings of a run.
+//   PXMM=8,10,14,20 PLAYS=3 REPORT=1 npx vitest run src/lib/reader/dock
+describe.skipIf(!havePhotos)('certainty, second cut and name witness on the test photos', () => {
+	it('right codes are read with certainty; the name never speaks against the right card', { timeout: 1_800_000 }, async () => {
+		const { models, poses } = await placed();
+		const table: string[] = ['px/mm  reads  right WRONG  refused by limits  low conf  low char | 2nd cut: same  none  OTHER | name: confirmed unseen AGAINST  ms | strict: refused'];
+		const notes: string[] = [];
+		let against = 0;
+		let disagree = 0;
+		let wrongTaken = 0;
+		const refusedAt: Record<number, number> = {};
+		for (const pxPerMm of resolutions) {
+			const scene: Scene = { width: Math.round(pxPerMm * 80), height: Math.round(pxPerMm * 110), pxPerMm, turn: 2, keystone: 0.03 };
+			const dock = sceneDock(scene);
+			// The dock's own setting follows the picture: strips are not cut finer than the camera sees.
+			const settings = { ...defaultDock, fallback: false, known, pxPerMm: Math.min(20, pxPerMm * 2) };
+			const c = { n: 0, right: 0, wrong: 0, refused: 0, same: 0, none: 0, other: 0, confirmed: 0, unseen: 0, against: 0, nameMs: 0, strict: 0 };
+			let lowConf = 1;
+			let lowChar = 1;
+			for (const pose of poses) {
+				const want = photoCodes[pose.file];
+				const [wantSet, wantNumber, wantTotal = null] = want.split('-');
+				const wantCard = cardByPrint(wantSet, wantNumber, wantTotal)!;
+				const turns: Turn[] = sideways.has(pose.file) ? [90, 270] : [0, 180];
+				for (const turn of turns) {
+					for (const play of plays) {
+						const frame = paintDock(scene, dock);
+						paintCard(frame, dock, { x: (PLATFORM.width - CARD.width) / 2 + play.dx, y: PLATFORM.length - CARD.length + play.dy, angle: play.angle, turn, photo: pose.photo, layoutToPhoto: pose.layoutToPhoto });
+						c.n++;
+						const open = await readDock(frame, dock, models, { ...settings, minConfidence: 0, minChar: 0 });
+						const card = open.code ? cardByPrint(open.code.set, open.code.number, open.code.total) : undefined;
+						const taken = open.code !== null && open.confidence >= settings.minConfidence && open.weakest >= settings.minChar;
+						if (card === wantCard) {
+							c.right++;
+							lowConf = Math.min(lowConf, open.confidence);
+							lowChar = Math.min(lowChar, open.weakest);
+							if (!taken) {
+								c.refused++;
+								notes.push(`${pxPerMm} px/mm ${pose.file} turn ${turn}: right code refused (${open.confidence.toFixed(2)}, ${open.weakest.toFixed(2)})`);
+							}
+						} else if (open.code) {
+							c.wrong++;
+							if (taken) wrongTaken++;
+							notes.push(`${pxPerMm} px/mm ${pose.file} turn ${turn}: read ${open.code.id} for ${want} (${open.confidence.toFixed(2)}, ${open.weakest.toFixed(2)})${taken ? ' AND TAKEN' : ', refused by the limits'}`);
+						}
+						if (!open.code || card !== wantCard) continue;
+						// The second cut of the same picture.
+						const second = await readDock(frame, dock, models, { ...settings, minConfidence: 0, minChar: 0, variant: 1 });
+						const card2 = second.code ? cardByPrint(second.code.set, second.code.number, second.code.total) : undefined;
+						if (card2 === wantCard) c.same++;
+						else if (!second.code) c.none++;
+						else {
+							c.other++;
+							disagree++;
+							notes.push(`${pxPerMm} px/mm ${pose.file} turn ${turn}: second cut reads ${second.code.id}`);
+						}
+						// The name on the card.
+						const zone = await readNameZone(frame, dock, models, settings, open.turn!);
+						c.nameMs += zone.ms;
+						const witness = nameWitness(zone.lines.map((l) => l.text), wantCard, cards);
+						c[witness.verdict === 'contradicted' ? 'against' : witness.verdict]++;
+						if (witness.verdict === 'contradicted') {
+							against++;
+							notes.push(`${pxPerMm} px/mm ${pose.file} turn ${turn}: "${witness.line}" speaks for ${witness.other?.name}, card is ${wantCard.name}`);
+						}
+						// "Strict": a card with a look-alike needs every character at 0.9 or a confirmed name.
+						if (lookalikeCards(wantCard).length && open.weakest < 0.9 && witness.verdict !== 'confirmed') c.strict++;
+						// And the name must speak against a look-alike, or at least not for it.
+						for (const twin of lookalikeCards(wantCard)) {
+							if (twin.name === wantCard.name) continue;
+							const forTwin = nameWitness(zone.lines.map((l) => l.text), twin, cards).verdict;
+							if (forTwin === 'confirmed') notes.push(`${pxPerMm} px/mm ${pose.file}: the name lines would also confirm the look-alike ${twin.id} "${twin.name}"`);
+						}
+					}
+				}
+			}
+			refusedAt[pxPerMm] = c.refused / c.n;
+			const col = (v: number | string, w: number) => String(v).padStart(w);
+			table.push(`${col(pxPerMm, 5)}  ${col(c.n, 5)}  ${col(c.right, 5)} ${col(c.wrong, 5)}  ${col(c.refused, 17)}  ${col(lowConf.toFixed(2), 8)}  ${col(lowChar.toFixed(2), 8)} | ${col(c.same, 13)}  ${col(c.none, 4)}  ${col(c.other, 5)} | ${col(c.confirmed, 15)} ${col(c.unseen, 6)} ${col(c.against, 7)}  ${col(Math.round(c.nameMs / Math.max(1, c.right)), 2)} | ${col(c.strict, 15)}`);
+		}
+		if (process.env.REPORT) console.log(`\n${table.join('\n')}\n${[...new Set(notes)].join('\n')}`);
+		// The things that must not happen: a wrong code taken, another code from the second cut,
+		// a name that speaks against the right card.
+		expect(wrongTaken).toBe(0);
+		expect(disagree).toBe(0);
+		expect(against).toBe(0);
+		for (const p of [10, 14, 20]) if (refusedAt[p] !== undefined) expect(refusedAt[p]).toBeLessThan(0.1);
 	});
 });
 

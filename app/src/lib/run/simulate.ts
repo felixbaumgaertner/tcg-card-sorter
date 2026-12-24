@@ -28,6 +28,8 @@ export interface EyeFaults {
 	shakeMs: number;
 	/** Chance per look that the person presses Pause (to take a drawer out). */
 	pause: number;
+	/** Chance per answer that the connection drops at some moment of the drop or the next feed. */
+	dropLater: number;
 }
 
 export interface SimOptions {
@@ -59,8 +61,8 @@ export interface SimOptions {
 
 export const simDefaults = {
 	seed: 1,
-	eyes: { unread: 0.05, misread: 0.03, unlisted: 0.03, crooked: 0.02, double: 0.01, slow: 0.02, drop: 0.01, shakeMs: 0, pause: 0.01 } as EyeFaults,
-	machine: { notFlat: 0.01, jam: 0.01, stuck: 0.01, odd: 0.01, stillSeen: 0.005 } as Partial<MockFaults>,
+	eyes: { unread: 0.05, misread: 0.03, unlisted: 0.03, crooked: 0.02, double: 0.01, slow: 0.02, drop: 0.01, shakeMs: 0, pause: 0.01, dropLater: 0.03 } as EyeFaults,
+	machine: { notFlat: 0.01, jam: 0.01, stuck: 0.01, odd: 0.02, stillSeen: 0.005, movedAsk: 0.01, movedTilt: 0.01, slidBack: 0.3, lostLine: 0.02 } as Partial<MockFaults>,
 	rejectSlot: 0,
 	pairCode: '471100' as string | null,
 	feedMs: 20,
@@ -126,7 +128,10 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 		rejectSlot: o.rejectSlot,
 		pairCode: o.pairCode,
 		needHome: true,
+		homeMs: 3,
 		rollMs: 5,
+		// Ordinary lines come later than the protocol lines, as over Bluetooth.
+		lateMs: 4,
 		faults: o.machine,
 		seed: o.seed
 	});
@@ -177,8 +182,9 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 	const plan = (card: Card | null) => planCard(card, o.mode, o.settings, o.prices);
 	const run = new SortRun(
 		machine,
-		{ look: () => agreeingLook(once), plan, changed: () => (o.changed?.(), person()) },
-		{ ...defaultRun, count: o.cards, onFault: o.onFault, rejectDrawer: o.settings.rejectDrawer }
+		{ look: (wanted) => agreeingLook(once, 8, undefined, wanted), plan, changed: () => (o.changed?.(), person()) },
+		// The times of the page, scaled to this machine's (its time-out is askToMs).
+		{ ...defaultRun, count: o.cards, onFault: o.onFault, rejectDrawer: o.settings.rejectDrawer, budgetMs: o.askToMs * 0.6, hardMs: o.askToMs * 0.85, watchdogMs: o.askToMs * 2, pauseWaitMs: o.askToMs * 4 }
 	);
 
 	// Watch every answer the board acts on, at the moment it does.
@@ -188,6 +194,15 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 		await send(line);
 		if (machine.answered.length === before) return;
 		const a = machine.answered[before];
+		// The line can drop at any moment of the tilt, the drop, or the next feed.
+		if (rnd() < o.eyes.dropLater) {
+			setTimeout(() => {
+				if (!run.linkLost) {
+					drops++;
+					machine.drop();
+				}
+			}, Math.floor(rnd() * (o.cycleMs + o.feedMs) * 1.3));
+		}
 		const entry = run.entries.at(-1);
 		const truth = deck[a.physical];
 		if (!entry || entry.tag !== a.physical) violations.push(`card ${a.card}: the answer came from a look at physical card ${String(entry?.tag)}, but ${a.physical} lay on the platform`);
@@ -206,7 +221,7 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 		}
 		if (o.pairCode !== null) await run.pair(o.pairCode);
 		// Mostly the person does what the screen says and takes the card off; sometimes not.
-		if (rnd() < 0.7) machine.takeCardOff();
+		if (machine.paused && rnd() < 0.7) machine.takeCardOff();
 		await run.resume();
 	};
 	const stackEmpty = () => machine.stack.length === 0 && machine.platform === null;
@@ -231,7 +246,10 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 			if (o.pairCode !== null) await run.pair(o.pairCode);
 			// The platform is empty at the start, so the servos may be levelled.
 			await run.home();
-			await run.start();
+			// The board asks for levelling by hand; the person does it and says so.
+			setTimeout(() => void run.homeLevel(), 2);
+			// `home` takes a moment; a start during it would be refused.
+			setTimeout(() => void run.start(), 8);
 		},
 		report() {
 			const v = [...violations];
@@ -260,6 +278,7 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 				seen.add(d.physical);
 			}
 			if (run.boardCount !== inDrawers) v.push(`the board's count is ${run.boardCount}, the drawers hold ${inDrawers}`);
+			if (run.drift) v.push(`left unsquared: ${run.drift}`);
 			const board = run.finishedLine.match(/(\d+) sorted, (\d+) rejected/);
 			// The board calls "rejected" only what it rejected itself; everything the phone names counts as sorted there.
 			if (board && Number(board[1]) + Number(board[2]) !== inDrawers) v.push(`the board says ${board[1]} + ${board[2]} cards, the drawers hold ${inDrawers}`);

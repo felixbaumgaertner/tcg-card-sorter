@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import { cards, sets } from '../lib/cards';
 
 	const perSet = sets.map((set) => ({
@@ -37,6 +37,7 @@
 			<tr><td colspan="3">Total</td><td>{cards.length}</td></tr>
 		</tfoot>
 	</table>
+	<p class="note">Third-party parts (text reader models, ONNX Runtime): <a href={asset('licences/NOTICE.txt')}>notices and licences</a>.</p>
 </main>
 
 <style>
