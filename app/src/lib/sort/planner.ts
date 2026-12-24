@@ -91,9 +91,9 @@ const NUMBERED_VARIANTS = new Set(['normal']);
 export function defaultSettings(): Settings {
 	return {
 		rejectDrawer: 10,
-		// Guess, to be set to the real drawers: four big ones, the rest smaller.
+		// As the lanes are drawn: drawers 1 to 4 and 6 to 9 hold 100 cards, 5 and 10 hold 50.
 		// Cautious first numbers (an audit's advice); change them on the sort page once the real drawers are known.
-		capacity: [80, 80, 40, 40, 40, 80, 80, 40, 40, 40],
+		capacity: [80, 80, 80, 80, 40, 80, 80, 80, 80, 40],
 		domain: [
 			...DOMAINS.map((key, i) => ({ key, drawer: i + 1 })),
 			{ key: 'multi', drawer: 7 },
