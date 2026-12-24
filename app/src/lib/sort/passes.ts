@@ -66,18 +66,26 @@ export function drawerInPass(plan: PassPlan, place: Map<string, number>, id: str
  * How to put the piles together after a pass, for a feeder that takes the BOTTOM card.
  * `first` is the drawer whose pile goes into the hopper first (lies at the bottom).
  */
-export function gathering(plan: PassPlan, pass: number): { order: number[]; turnOver: boolean; text: string } {
+export function gathering(plan: PassPlan, pass: number, reject = 0, hopper = 500): { order: number[]; turnOver: boolean; text: string; steps: string[] } {
 	// Without reversing: lowest drawer is fed first, every time. With reversing each pass flips
 	// the order inside the piles, so the piles are stacked the other way round every other pass,
 	// such that the last pass ends lowest first.
 	const lowFirst = !plan.reversing || (plan.passes - pass) % 2 === 0;
 	const order = lowFirst ? [...plan.drawers] : [...plan.drawers].reverse();
 	const last = pass === plan.passes;
-	const text =
-		`Take the piles out without shuffling${plan.reversing ? ' and turn each one over' : ''}. ` +
-		`Pile of drawer ${order[0]} goes down first, then ${order.slice(1, 3).join(', ')}${order.length > 3 ? ', …' : ''} on top, up to drawer ${order.at(-1)}. ` +
-		(last ? 'The stack is now in order, first card at the bottom.' : `Put the stack into the feeder as it is and start pass ${pass + 1}.`);
-	return { order, turnOver: plan.reversing, text };
+	// Every drawer is named: "2, 3, …" would hide a reject drawer that lies between the sort drawers.
+	const steps = [
+		`Take the piles out without shuffling${plan.reversing ? ' and turn each one over' : ''}.`,
+		`Pile of drawer ${order[0]} goes down first, then on top of it, in exactly this order: ${order.slice(1).join(', ')} (up to drawer ${order.at(-1)}).`,
+		reject >= 1 && reject <= 10
+			? `THE PILE OF REJECT DRAWER ${reject} STAYS OUT: do NOT put it on the stack${last ? '' : ' and do NOT feed it again in the next pass'} (${pass === 1 && !last ? 'after pass 1 only, it may be run through pass 1 once more before the piles are gathered; otherwise ' : ''}sort its cards in by hand at the end).`
+			: 'Cards that were laid aside STAY OUT of the stack: sort them in by hand at the end.',
+		`A drawer you emptied during this pass has part-piles: KEEP them, and put them together first, the EARLIER part at the bottom, the later part on top, without shuffling${plan.reversing ? '; only then turn the whole pile over, never each part on its own' : ''}. Then it goes into its place as one pile.`,
+		last
+			? 'The stack is now in order, first card at the bottom.'
+			: `Put the stack into the feeder as it is and start pass ${pass + 1}.${hopper > 0 ? ` If it is more than the feeder holds (${hopper} cards): the BOTTOM part goes in first; the next part goes on top of it when there is room, and so on. Never the top part first.` : ''}`
+	];
+	return { order, turnOver: plan.reversing, text: steps.join(' '), steps };
 }
 
 /**

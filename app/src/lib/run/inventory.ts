@@ -19,6 +19,10 @@ export interface LogRow {
 	ms: number;
 	/** The board's CHECK line, if it flagged this card (it may lie in a neighbour drawer). */
 	check: string;
+	/** Twins ("039" / "039a") the reader could not tell apart: the card is one of these ids. `id` is the one that was read. */
+	oneOf?: string[];
+	/** Taken although the reader was not sure, because the stack built in the pass before expected this card: the evidence that fitted. */
+	listed?: string;
 }
 
 export interface Inventory {
@@ -135,9 +139,9 @@ const cell = (v: string | number | null): string => {
 
 /** The log as a CSV file: time, code, name, drawer, price, ms and a few more. */
 export function toCsv(log: LogRow[]): string {
-	const head = ['time', 'code', 'name', 'drawer', 'price_eur', 'look_ms', 'kind', 'card_id', 'check'];
+	const head = ['time', 'code', 'name', 'drawer', 'price_eur', 'look_ms', 'kind', 'card_id', 'check', 'one_of', 'taken_on_list'];
 	const lines = log.map((r) =>
-		[new Date(r.time).toISOString(), r.code, r.name, r.drawer, r.price === null ? null : r.price.toFixed(2), Math.round(r.ms), r.kind, r.id, r.check].map(cell).join(',')
+		[new Date(r.time).toISOString(), r.code, r.name, r.drawer, r.price === null ? null : r.price.toFixed(2), Math.round(r.ms), r.kind, r.id, r.check, (r.oneOf ?? []).join(' '), r.listed ?? ''].map(cell).join(',')
 	);
 	return [head.join(','), ...lines].join('\n') + '\n';
 }

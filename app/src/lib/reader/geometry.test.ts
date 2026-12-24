@@ -89,7 +89,8 @@ describe('geometry checks on made-up dock pictures', () => {
 		expect(g.gap).toBeLessThan(4);
 	});
 
-	it('flags a second card peeking out lengthwise, sideways or at an angle', () => {
+	// (2.6 s alone on this machine; over the 5 s limit when other work fills both cores)
+	it('flags a second card peeking out lengthwise, sideways or at an angle', { timeout: 30_000 }, () => {
 		// 3 mm behind the first one.
 		expect(look([dark, { ...dark, y: 1 }]).faults).toContain('double');
 		// The lower one light, the upper one dark, 2.5 mm to the side.

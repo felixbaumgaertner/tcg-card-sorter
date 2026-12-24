@@ -3,7 +3,7 @@
 	import Nav from '../../lib/Nav.svelte';
 	import { cards, sets } from '../../lib/cards';
 	import sample from '../../lib/data/prices.sample.json';
-	import { loadOrder, loadSort, saveOrder, saveSort } from '../../lib/store';
+	import { loadOrder, loadRun, loadSort, saveOrder, saveRun, saveSort } from '../../lib/store';
 	import { estimate, gathering, goalOrder, passesFor, planPasses, sampleCollection } from '../../lib/sort/passes';
 	import {
 		countDrawers,
@@ -53,6 +53,14 @@
 	let order = $state(loadOrder(sets.map((x) => x.id)));
 	$effect(() => saveOrder($state.snapshot(order)));
 	let orderSets = $state(order.sets.join(' '));
+	// A full-order run is under way (pass 1 was started): the reject drawer and "piles are turned over"
+	// must stay as they were until the last pass, or the order comes out wrong.
+	const locked = $derived(order.fixed ?? null);
+	function endOrderRun() {
+		if (!confirm('End the full-order run? The next one starts again with pass 1 and ALL cards.')) return;
+		order.fixed = null;
+		saveRun({ ...loadRun(), orderPass: 0 });
+	}
 	$effect(() => {
 		const wanted = orderSets.toUpperCase().split(/[\s,]+/).filter((id, i, all) => sets.some((x) => x.id === id) && all.indexOf(id) === i);
 		if (wanted.length && wanted.join() !== order.sets.join()) order.sets = wanted;
@@ -87,6 +95,15 @@
 <main class="page">
 	<Nav />
 	<h1>Sort tables</h1>
+	{#if locked}
+		<div class="warn">
+			<p>
+				A full-order run is under way (pass 1 was started {new Date(locked.at).toLocaleString()} with reject drawer {locked.reject || 'none'}, piles {locked.reversing ? 'turned over' : 'not turned over'}).
+				The reject drawer and "piles are turned over" are LOCKED until its last pass is done: changing either between passes puts the cards into the wrong order.
+			</p>
+			<button onclick={endOrderRun}>End the full-order run (the next one starts with pass 1)</button>
+		</div>
+	{/if}
 	<p>
 		Which card goes to which of the ten drawers. Pick how to sort, change the table, and see below
 		how the cards would spread. A card that is not read for certain always goes to the reject
@@ -102,9 +119,13 @@
 		</label>
 		<label>
 			Reject drawer
-			{@render pick(() => settings.rejectDrawer, (v) => (settings.rejectDrawer = v), 'none: stop the machine')}
+			{#if locked}
+				<strong>{settings.rejectDrawer || 'none'}</strong> (locked)
+			{:else}
+				{@render pick(() => settings.rejectDrawer, (v) => (settings.rejectDrawer = v), 'none: stop the machine')}
+			{/if}
 		</label>
-		<button onclick={reset}>Defaults</button>
+		<button onclick={reset} disabled={!!locked}>Defaults</button>
 	</div>
 
 	{#each wrong as line (line)}<p class="warn">{line}</p>{/each}
@@ -255,7 +276,7 @@
 	</p>
 	<div class="row">
 		<label>Sets, in the wanted order <input type="text" size="40" bind:value={orderSets} /></label>
-		<label><input type="checkbox" bind:checked={order.reversing} /> Piles are turned over between passes</label>
+		<label><input type="checkbox" bind:checked={order.reversing} disabled={!!locked} /> Piles are turned over between passes{locked ? ' (locked)' : ''}</label>
 		<label>Seconds per card (guess) <input type="number" min="0.5" step="0.5" bind:value={secondsPerCard} /></label>
 	</div>
 	{#if orderPlan}
@@ -266,7 +287,8 @@
 			If the page knows the collection from the session log, only its own kinds are numbered; up to
 			{orderDrawers.length ** 3} kinds then need {passesFor(orderDrawers.length ** 3, orderDrawers.length)} passes.
 		</p>
-		<table>
+		<!-- Many columns: the table scrolls in its own box, the page stays as wide as the phone. -->
+		<div style="overflow-x: auto; max-width: 100%"><table>
 			<thead>
 				<tr><th class="num">Cards</th><th class="num">Kinds</th><th class="num">Passes</th><th class="num">Card moves</th><th class="num">Drawer full</th><th class="num">Feeder refills</th><th class="num">Time</th><th class="num">Passes if known</th></tr>
 			</thead>
@@ -278,13 +300,17 @@
 					</tr>
 				{/each}
 			</tbody>
-		</table>
+		</table></div>
 		<p class="note">
 			Made-up collections drawn from the card list (commons more often). "Drawer full": how often a drawer
-			reaches its capacity in mid-pass and has to be emptied; its part-piles must stay in order, the later
-			one on top. Feeder holds 500. Time counts the machine only.
+			reaches its capacity in mid-pass and has to be emptied; its part-piles are kept and put together
+			again before gathering, the earlier part at the bottom, the later one on top{order.reversing ? ' (then the whole pile is turned over, never each part on its own)' : ''}.
+			Feeder holds 500. Time counts the machine only.
 		</p>
-		<p class="note">After each pass: {gathering(orderPlan, 1).text}</p>
+		<p class="note">After each pass (here: pass 1):</p>
+		<ol class="note">
+			{#each gathering(orderPlan, 1, settings.rejectDrawer).steps as step (step)}<li>{step}</li>{/each}
+		</ol>
 	{:else}
 		<p class="warn">At least two sort drawers are needed.</p>
 	{/if}

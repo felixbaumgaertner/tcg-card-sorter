@@ -129,7 +129,8 @@ describe('sorting run against the pretend machine', () => {
 		expect(sorter.message).toMatch(/^A card is still on the tilted platform/);
 		expect(machine.received.at(-1)).toBe('resume');
 		machine.takeCardOff();
-		await sorter.resume();
+		// The card is gone: the board asks whether it was taken out or fell; the page answers from the button pressed.
+		await sorter.resume(false, true);
 		await vi.advanceTimersByTimeAsync(500);
 		expect(sorter.state).toBe('finished');
 		expect(sorter.summary().perDrawer[4]).toBe(1);
@@ -234,19 +235,25 @@ describe('guards of the run', () => {
 		link.onLine!('card ready 1');
 		await go(1);
 		expect(cmds(lines)).toEqual(['sort ask', 'to 4 1']);
-		// `card ready 2` is sent first by the board and arrives before `card done 1`.
+		// `card ready 2` arrives before `card done 1`. Card 1 is then NOT booked on a guess (its `to`
+		// may never have arrived): only the board's own line books it.
 		link.onLine!('card ready 2');
 		await go(1);
-		expect(sorter.entries[0]).toMatchObject({ card: 1, doneSlot: 4, assumed: true });
+		expect(sorter.entries[0]).toMatchObject({ card: 1, doneSlot: null, closed: true });
+		expect(sorter.summary().perDrawer[4]).toBe(0);
 		expect(sorter.state).toBe('moving');
 		link.onLine!('card done 1 slot 4 | 1800 ms');
 		await go(1);
 		expect(sorter.entries).toHaveLength(2);
-		expect(sorter.entries[0]).toMatchObject({ card: 1, doneSlot: 4, assumed: false, machineMs: 1800 });
+		expect(sorter.entries[0]).toMatchObject({ card: 1, doneSlot: 4, assumed: false, closed: false, machineMs: 1800 });
 		expect(sorter.state).toBe('moving'); // card 2 is still dropping
 		link.onLine!('(Bluetooth: 2 lines lost, the phone took them too slowly)');
-		// `card done 2` was among the lost lines: card 3's arrival books it.
+		// `card done 2` was among the lost lines: at card 3 the page asks the board, and books what it names.
 		link.onLine!('card ready 3');
+		await go(1);
+		expect(sorter.entries[1]).toMatchObject({ card: 2, doneSlot: null, closed: true });
+		expect(lines).toContain('count');
+		link.onLine!('count: 2 done, last card 2 slot 4, slots 0 0 0 2 0 0 0 0 0 0');
 		await go(1);
 		expect(sorter.entries[1]).toMatchObject({ card: 2, doneSlot: 4, assumed: true });
 		expect(sorter.linesLost).toBe(2);

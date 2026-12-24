@@ -1,6 +1,7 @@
 // The browser side of the reader: loading the two text models and getting pictures from the
 // camera. Shared by the dock page and the sorting page.
 import { asset } from '$app/paths';
+import { keepPlaying, prepareVideo } from './ios';
 import { parseDictionary, readPicture, type Model, type Models } from './reader';
 
 export type Engine = 'wasm' | 'webgpu';
@@ -116,6 +117,8 @@ export interface Camera {
 	hasLight: boolean;
 	/** Zoom range, if the camera can zoom. */
 	zoom: { min: number; max: number; step: number } | null;
+	/** Ends the watch that starts the video again after the page was in the background (iPhones). */
+	forget?: () => void;
 }
 
 // `torch` and `zoom` are not in TypeScript's built-in types yet.
@@ -129,9 +132,11 @@ export async function startCamera(video: HTMLVideoElement, width = 3840, height 
 	});
 	const track = stream.getVideoTracks()[0];
 	const caps = (track.getCapabilities?.() ?? {}) as Extra;
+	prepareVideo(video);
 	video.srcObject = stream;
 	await video.play();
 	return {
+		forget: keepPlaying(video, track, document),
 		stream,
 		track,
 		width: video.videoWidth,
@@ -142,6 +147,7 @@ export async function startCamera(video: HTMLVideoElement, width = 3840, height 
 }
 
 export function stopCamera(camera: Camera | null, video: HTMLVideoElement | null): void {
+	camera?.forget?.();
 	camera?.stream.getTracks().forEach((t) => t.stop());
 	if (video) video.srcObject = null;
 }

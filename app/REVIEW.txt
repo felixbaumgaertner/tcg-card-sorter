@@ -382,3 +382,104 @@ D. CHECKED AND FOUND SOUND
    number as long as the counts are right (H1 and H3 make them wrong by one each time).
  - Service worker: file list, base path, cache per version, no reload by itself with one tab.
  - Model memory: tensors and results are released after every run (browser.ts:35-44).
+
+
+ROUND 5 (2026-12-24): THE NEW BOOKKEEPING ("book only the card the board names")
+==============================================================================
+
+Reviewed as on disk after 8de481c: src/lib/run/session.ts, src/lib/link/link.ts, mock.ts,
+routes/run/+page.svelte (firmware/src only read for the wording of `count:` and `card undone`).
+New file: src/lib/run/session.review2.test.ts, 5 tests with `it.fails`, all failing today at the
+line that states the property (checked once without the marker). Only that file was run; the
+cross-test (CROSS=1) and the full suite were not.
+Property A: no card in a drawer list that the machine did not put there.
+Property B: no card vanishes: drawer list, reject list, or the red "look by hand" list.
+
+Failing tests
+
+A1  (A, test A1) The `count:` line of the run BEFORE is booked into a new run.
+    session.ts:447-455 (bookLast, branch "no entry and counted > done"), 285-291, 312-332.
+    The firmware keeps a run's figures "until the next starts" (sort_logic.cpp:402-409). Run 1
+    ends (37 cards, last card 52 in drawer 3). "Start again": the link drops as `sort ask` goes
+    out, or the command is lost; the page is 'paused', mine, entries empty. Connect again ->
+    `paired` -> `count` -> "count: 37 done, last card 52 slot 3": no entry 52, 37 > 0 -> a new
+    row "machine: dropped by itself while the connection was down" in drawer 3. Card 52 is in the
+    inventory twice. The same branch fires after the watchdog ("gave no sign after sort ask") and
+    Resume. Fix: start() must not trust figures until the board has confirmed the start
+    ("Sorting ..." line or the first `card ready`); remember the highest card number seen before
+    start (from `status`: "card number <n>") and book an unknown card only if its number is
+    higher and the run is confirmed.
+
+A2  (A/B, test A2) A pause line that arrives twice takes a second, good card out of its drawer.
+    session.ts:650-651, 531-539. `undoBooked` is cleared by the first PAUSED line; the copy of
+    "... is NOT counted any more" then calls uncount(null), which strikes the newest OTHER booked
+    card (it lies in its drawer; the page marks it "slid back", takes it out of list and total).
+    `card done` twice is guarded (line 551), this is not. Fix: never uncount without a card
+    number once the board prints `card undone <n>` (it does); or remember the text and card of
+    the last PAUSED line and ignore an identical one.
+
+B1  (B, test B1) A card whose `card done` AND whose `count:` answer are lost is in no list.
+    session.ts:799-805. The entry is closed at the next `card ready` and `count` is asked once,
+    without waiting for the answer; `count:` names only the NEWEST card, so if the next card is
+    counted first (or the line is lost) the closed card can never be booked. It lies in its
+    drawer; the page shows only "counts differ", no name, no red entry. `closed` entries are not
+    in `doubts` (the page draws only `doubts`, +page.svelte:705). Fix: a closed entry goes to the
+    red list unless the board's per-slot figures of the same `count:` line show that its drawer
+    did not get it (slots[sent] equals the page's count for that drawer); it leaves the red list
+    when `card done`/`count` books it or the owner settles it.
+
+B2  (B, test B2) "Forget this run" (and Start after it) throws away the card that was dropping.
+    session.ts:397-406 (drop: no `count` asked, `mine` false so a later `count:` is ignored),
+    313 (start: entries = []). Reached without a pairing code (ble_guard 0) or on USB, where no
+    `paired` line triggers askCounts, and with a code when the owner is quicker than the answer.
+    Fix: drop() and start() first ask `count` (await the line or 2 s) and move every unsettled
+    entry to `doubts`.
+
+C1  (order, not drawer; test C1) Multi-pass: every pause that says "take it out, put it back
+    on the stack" in pass 2 or later breaks the order for that card (it goes on top, the feeder
+    takes from the bottom, so it is fed last and lands on top of its pile). The page gives the
+    same instruction in every pass. Fix: in a pass > 1 say "put it back UNDER the stack" (first
+    to be fed) for a card that was not dropped; after a drop that was not counted the order of
+    that card is lost: send it to the reject drawer in this pass and say so.
+
+Read in the code, no test (page level)
+
+R5-1 (B) The red list and the entry "sent, not confirmed" live only in memory (SortRun.doubts;
+    +page.svelte stores only 'inventory-v1' and 'pair-code'). A reload, a crash or a tab thrown
+    out by Android while a card drops or while a red entry waits: the card is in no list.
+    adopt() then sets `adopted`, and bookLast/squareCount return at once (session.ts:417, 432),
+    so the board's `count:` line, which names exactly that card, is ignored. Fix: store the
+    open entry and the doubts with the inventory; after adopt() use the first `count:` line to
+    book or red-list the stored entry.
+
+Only suspected (no failing test; each needs a second fault or another hand on the board)
+
+S1  (A) Card numbers start at 1 after a board restart; `count:` and `card done` carry no sign
+    of it. If anything runs on the restarted board before the page has seen "sorter: IDLE"
+    (BOOT demo, USB), "last card 1 slot 2" or `card done 1 slot 2` books the page's OLD open
+    entry 1 into drawer 2 ("the machine put it into drawer 2 instead of 4"). The 'done' case
+    has no `mine`/state guard (session.ts:548-597). Ask for a boot number in `count:`.
+S2  (B) Pause "did not leave" / "was leaving", the card falls by itself, the owner presses plain
+    Resume: the board does not count it, the entry is `refused` (session.ts:647): in the drawer,
+    in no list. Neither side can know; such an entry belongs in the red list at Resume.
+S3  (A, name only) `card ready n` twice after `to` was sent: a second look, a second entry, `to`
+    again -> refused -> `stop` in mid-drop; the `card done n` that follows is booked on the
+    SECOND entry (findLast, line 554), with its read and a false "asked for ..., machine says".
+S4  (A) `card done n` arriving once more AFTER `card undone n` (late copy): line 551 does not
+    match (doneSlot is null), line 554 skips the undone entry, a new "machine" row is booked.
+S5  Lines of a run this page does not own (`sort 3 20` typed on USB) are booked as "machine"
+    rejects (no `mine` check in 'done'). The cards do lie there; only the kind is wrong.
+
+Multi-pass, the question asked: a booking error in pass 1 does NOT lead to a wrong drawer in
+pass 2. The drawer of a pass comes from the card's code and the numbering alone (planFor,
+drawerInPass), never from the lists. What a booking error does do: (1) with "number only the
+cards of the session log", a card that fell but is in no list (B1, B2, R5-1) has no number and
+goes to the reject drawer in every pass: safe side; a phantom row (A1) only adds a number;
+(2) the drawer-full pause follows the page's counts, so a real drawer can hold one card more
+than its limit per missed booking; (3) C1 above.
+
+Held under attack: an old "sent, not confirmed" entry is never booked from a mere number;
+`card done` twice; `card done` after the entry was closed or booked from `count:`; `count:`
+after `card undone` (entry skipped, firmware rolls "last card" back); `card ready` in a state
+that does not expect one (not answered, `stop`); restart seen over Bluetooth (count 0, IDLE ->
+red list); the last card of a run falling while the link is down.

@@ -55,9 +55,9 @@ describe('inventory', () => {
 	it('writes a CSV that a spreadsheet reads', () => {
 		const csv = toCsv([row({}), row({ name: 'Jayce, "Hammer" in Hand', price: null, check: 'CHECK drawer 3' })]);
 		expect(csv.split('\n')).toEqual([
-			'time,code,name,drawer,price_eur,look_ms,kind,card_id,check',
-			'2026-12-24T10:00:00.000Z,OGN 040/298,Seal of Rage,3,0.40,212,sorted,ogn-040-298,',
-			'2026-12-24T10:00:00.000Z,OGN 040/298,"Jayce, ""Hammer"" in Hand",3,,212,sorted,ogn-040-298,CHECK drawer 3',
+			'time,code,name,drawer,price_eur,look_ms,kind,card_id,check,one_of,taken_on_list',
+			'2026-12-24T10:00:00.000Z,OGN 040/298,Seal of Rage,3,0.40,212,sorted,ogn-040-298,,,',
+			'2026-12-24T10:00:00.000Z,OGN 040/298,"Jayce, ""Hammer"" in Hand",3,,212,sorted,ogn-040-298,CHECK drawer 3,,',
 			''
 		]);
 	});

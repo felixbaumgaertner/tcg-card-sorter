@@ -86,6 +86,32 @@ export interface OrderSetup {
 	frozen: string[] | null;
 	/** What `frozen` holds. */
 	frozenFrom?: 'log' | 'list';
+	/**
+	 * A full-order run is under way: what pass 1 was started with. The reject drawer (it decides
+	 * which drawers sort) and "piles are turned over" must stay as they were until the last pass.
+	 */
+	fixed?: { reject: number; reversing: boolean; at: number } | null;
+}
+
+/** What each pass of the full-order run put into each drawer, in the order the cards fell (ids). */
+export interface OrderBook {
+	/** `fixed.at` of the order run it belongs to. */
+	at: number;
+	/** passes[p][drawer]: ids, first fallen first. Part-piles of an emptied drawer follow each other. */
+	passes: Record<number, string[][]>;
+}
+const BOOK_KEY = 'order-book-v1';
+export function loadOrderBook(): OrderBook | null {
+	const saved = read<OrderBook>(BOOK_KEY);
+	return saved && typeof saved.at === 'number' && saved.passes && typeof saved.passes === 'object' ? saved : null;
+}
+export function saveOrderBook(book: OrderBook | null): void {
+	try {
+		if (book) localStorage.setItem(BOOK_KEY, JSON.stringify(book));
+		else localStorage.removeItem(BOOK_KEY);
+	} catch {
+		/* storage full: the next pass runs without the list of this one */
+	}
 }
 
 const ORDER_KEY = 'order-setup-v1';
@@ -95,7 +121,7 @@ export function loadOrder(allSets: string[]): OrderSetup {
 		const saved = JSON.parse(localStorage.getItem(ORDER_KEY) ?? 'null') as OrderSetup | null;
 		if (saved && Array.isArray(saved.sets)) {
 			const sets = saved.sets.filter((s) => allSets.includes(s));
-			if (sets.length) return { sets, reversing: !!saved.reversing, frozen: Array.isArray(saved.frozen) && saved.frozen.length ? saved.frozen : null, frozenFrom: saved.frozenFrom ?? 'log' };
+			if (sets.length) return { sets, reversing: !!saved.reversing, frozen: Array.isArray(saved.frozen) && saved.frozen.length ? saved.frozen : null, frozenFrom: saved.frozenFrom ?? 'log', fixed: saved.fixed && typeof saved.fixed.at === 'number' ? { reject: Number(saved.fixed.reject), reversing: !!saved.fixed.reversing, at: saved.fixed.at } : null };
 		}
 	} catch {
 		/* defaults */

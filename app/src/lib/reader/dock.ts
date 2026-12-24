@@ -8,6 +8,7 @@ import { codeSpan, parsePrintedCode, type PrintedCode } from '../code';
 import { readCard } from './card';
 import { CARD, PLATFORM, type Dock } from './geometry';
 import { apply, straighten, type Point } from './plane';
+import { markEvidence, type MarkLook } from './mark';
 import { readPicture, type Line, type Models, type Picture } from './reader';
 
 /** How the card's print is turned against the platform, in degrees. 90 and 270: battlefields. */
@@ -42,6 +43,12 @@ export interface DockSettings {
 	 * but names no card ("RAD SP3" read from "RAD SP3/005") is not taken for one.
 	 */
 	known?: (code: PrintedCode) => boolean;
+	/**
+	 * Says for which codes the place after the number is to be looked at (cards with a twin that
+	 * differs only by an "a", "b" or "*" there): the marks of that family, "" for none; null: no look.
+	 * Costs one more small reading for those.
+	 */
+	markCheck?: (code: PrintedCode) => readonly string[] | null;
 }
 
 export const defaultDock: DockSettings = {
@@ -118,6 +125,8 @@ export interface DockRead {
 	weakest: number;
 	/** A code was seen but not taken: why. */
 	why: string | null;
+	/** What the place after the number shows, if `markCheck` asked for it. */
+	mark?: MarkLook;
 	detMs: number;
 	recMs: number;
 	/** All of it, cutting included. */
@@ -171,7 +180,15 @@ export async function readDock(pic: Picture, dock: Dock, models: Models, setting
 				why = `read ${sure.code.id}, but too unsure (${sure.confidence.toFixed(2)}, weakest character ${sure.weakest.toFixed(2)})`;
 				return done(null, place.turn, null, sure.confidence, sure.weakest);
 			}
-			return done(sure.code, place.turn, 'strip', sure.confidence, sure.weakest);
+			const read = done(sure.code, place.turn, 'strip', sure.confidence, sure.weakest);
+			const family = settings.markCheck?.(sure.code);
+			if (family) {
+				const t1 = performance.now();
+				read.mark = await markEvidence(strip, line, models, family);
+				read.recMs += Math.round(performance.now() - t1);
+				read.ms = Math.round(performance.now() - t0);
+			}
+			return read;
 		}
 	}
 	if (settings.fallback) {

@@ -1,0 +1,39 @@
+Full order: cards that end up sorted in by hand (model, see the top of rejects.ts), 2026-12-24T17:41:15.974Z
+Whole card list numbered (1577 kinds, 9 sort drawers, 4 passes). Collections drawn from the list, commons more often (sampleCollection); 40 collections per size and line.
+"by hand": share of all cards that were rejected in some pass. "on the list's word": cards taken in passes 2 to 4 although the reader was not sure.
+
+not read with certainty: 5 % of the cards in each pass
+  variant                                                 |  200 cards: by hand   on the list's word | 1000 cards: by hand   on the list's word | 3000 cards: by hand   on the list's word
+  today                                                   |               18.9 %              0.0 % |               18.7 %              0.0 % |               18.6 %              0.0 %
+  (a) reject pile once more in pass 1, fails again 50 %   |               16.8 %              0.0 % |               16.3 %              0.0 % |               16.5 %              0.0 %
+  (a), fails again no more often than any card            |               14.8 %              0.0 % |               14.3 %              0.0 % |               14.7 %              0.0 %
+  (b) list as witness, evidence fits 25 %                 |               16.7 %              2.3 % |               16.4 %              2.4 % |               16.2 %              2.6 %
+  (b), evidence fits 50 %                                 |               13.9 %              5.3 % |               14.0 %              4.9 % |               13.6 %              5.3 %
+  (b), evidence fits 75 %                                 |               10.8 %              8.6 % |               11.1 %              8.0 % |               10.5 %              8.6 %
+  (a) 50 % + (b) 50 %                                     |               11.8 %              5.3 % |               11.5 %              5.1 % |               11.3 %              5.5 %
+  (a) 50 % + (b) 75 %                                     |                8.8 %              8.4 % |                8.4 %              8.3 % |                8.2 %              8.9 %
+
+not read with certainty: 2 % of the cards in each pass
+  variant                                                 |  200 cards: by hand   on the list's word | 1000 cards: by hand   on the list's word | 3000 cards: by hand   on the list's word
+  today                                                   |                8.0 %              0.0 % |                7.7 %              0.0 % |                7.9 %              0.0 %
+  (a) reject pile once more in pass 1, fails again 50 %   |                7.1 %              0.0 % |                6.6 %              0.0 % |                6.9 %              0.0 %
+  (a), fails again no more often than any card            |                6.3 %              0.0 % |                5.8 %              0.0 % |                6.1 %              0.0 %
+  (b) list as witness, evidence fits 25 %                 |                6.9 %              1.1 % |                6.5 %              1.2 % |                6.7 %              1.2 %
+  (b), evidence fits 50 %                                 |                5.7 %              2.4 % |                5.5 %              2.3 % |                5.5 %              2.4 %
+  (b), evidence fits 75 %                                 |                4.4 %              3.7 % |                4.3 %              3.5 % |                4.2 %              3.8 %
+  (a) 50 % + (b) 50 %                                     |                4.9 %              2.2 % |                4.5 %              2.3 % |                4.5 %              2.4 %
+  (a) 50 % + (b) 75 %                                     |                3.8 %              3.4 % |                3.2 %              3.5 % |                3.1 %              3.9 %
+
+not read with certainty: 10 % of the cards in each pass
+  variant                                                 |  200 cards: by hand   on the list's word | 1000 cards: by hand   on the list's word | 3000 cards: by hand   on the list's word
+  today                                                   |               34.9 %              0.0 % |               34.4 %              0.0 % |               34.5 %              0.0 %
+  (a) reject pile once more in pass 1, fails again 50 %   |               31.4 %              0.0 % |               30.7 %              0.0 % |               30.8 %              0.0 %
+  (a), fails again no more often than any card            |               28.6 %              0.0 % |               27.8 %              0.0 % |               27.9 %              0.0 %
+  (b) list as witness, evidence fits 25 %                 |               31.8 %              3.6 % |               31.2 %              3.5 % |               31.1 %              3.8 %
+  (b), evidence fits 50 %                                 |               27.9 %              8.1 % |               27.4 %              7.9 % |               27.0 %              8.4 %
+  (b), evidence fits 75 %                                 |               22.6 %             14.0 % |               22.3 %             13.6 % |               21.5 %             14.5 %
+  (a) 50 % + (b) 50 %                                     |               23.5 %              8.9 % |               23.2 %              8.3 % |               22.8 %              9.0 %
+  (a) 50 % + (b) 75 %                                     |               18.3 %             14.9 % |               17.8 %             14.4 % |               17.1 %             15.4 %
+
+In every run: the final stack in order, no card in a drawer other than its own, no false alarm of the stack check (a "BAD" would be printed).
+15 s

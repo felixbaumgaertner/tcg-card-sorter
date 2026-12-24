@@ -1,0 +1,26 @@
+The list of the pass before as a second witness, on rendered cards (rendered text is not a photo), 2026-12-24T17:41:06.992Z, 7 min on one core
+240 cards; conditions in turn: blur 2, motion 2, cover 1, glare 3, cover 2, motion 3, blur 3, blur 1 + jpeg 2 at 8 px/mm. Decision as on the run page in a full order (two looks agree, name check, Strict, twin rule).
+"word, far": the expected card is the true one and the six cards expected around it are from elsewhere in the order (typical for passes 2 and 3).
+"word, next": the six cards expected around it are its neighbours in the order (the last pass: the hardest case).
+"WRONG word": the list expects the card next in the order, but the true card lies there (2 tries per rejected card): with the true card expected close by / not expected close by.
+
+condition                        cards  taken  wrong  rejected | word, far   word, next | WRONG word (true card close by)  WRONG word (not close by)
+ALL                                240    142      0        98 |  16 (16 %)   14 (14 %) |          0 of 196                     0 of 196
+blur 1 + jpeg 2 at 8 px/mm          30     25      0         5 |    0 (0 %)     0 (0 %) |          0 of 10                     0 of 10
+blur 2                              30     25      0         5 |   1 (20 %)    1 (20 %) |          0 of 10                     0 of 10
+blur 3                              30      0      0        30 |    0 (0 %)     0 (0 %) |          0 of 60                     0 of 60
+cover 1                             30     20      0        10 |   4 (40 %)    3 (30 %) |          0 of 20                     0 of 20
+cover 2                             30     15      0        15 |   5 (33 %)    5 (33 %) |          0 of 30                     0 of 30
+glare 3                             30     26      0         4 |   2 (50 %)    2 (50 %) |          0 of 8                     0 of 8
+motion 2                            30     29      0         1 |  1 (100 %)   1 (100 %) |          0 of 2                     0 of 2
+motion 3                            30      2      0        28 |   3 (11 %)     2 (7 %) |          0 of 56                     0 of 56
+
+Why (all conditions, neighbours far):
+    42  no: neither the code nor the name speaks for the expected card
+    27  no: it has a twin (X the list cannot tell them apart
+    14  yes: the code fits as far as it was read
+    13  no: a character read with certainty is not the expected card's
+     2  yes: code and name fit
+
+Wrong words:
+  none

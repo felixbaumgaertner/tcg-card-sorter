@@ -19,7 +19,8 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"cards": "node scripts/build-cards.mjs",
-		"test": "vitest run"
+		"test": "vitest run",
+		"e2e": "node scripts/e2e/run-e2e.cjs"
 	},
 	"devDependencies": {
 		"@gutenye/ocr-models": "^1.4.2",

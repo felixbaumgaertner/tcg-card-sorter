@@ -46,6 +46,8 @@ export interface Line {
 	confidence: number;
 	/** Certainty of each character of `text`, 0 to 1. */
 	scores: number[];
+	/** Where each character of `text` was seen along the box, 0 (start of the line) to 1 (its end), in reading direction. */
+	at?: number[];
 	box: Box;
 	/** True if the box was read the other way up to get this text. */
 	flip: boolean;
@@ -308,7 +310,7 @@ export function joinBoxes(boxes: Box[], maxGap = 1.5): Box[] {
  * Cuts one box out of the picture, straightened and 48 px high, laid out for the recognition
  * model. `flip` reads the box the other way up.
  */
-export function lineInput(pic: Picture, box: Box, flip = false): { data: Float32Array; width: number } {
+export function lineInput(pic: Picture, box: Box, flip = false): { data: Float32Array; width: number; textWidth: number } {
 	const textWidth = Math.max(8, Math.min(MAX_LINE_WIDTH, Math.round((LINE_HEIGHT * box.w) / box.h)));
 	const width = Math.ceil(textWidth / WIDTH_STEP) * WIDTH_STEP;
 	const plane = width * LINE_HEIGHT;
@@ -345,7 +347,7 @@ export function lineInput(pic: Picture, box: Box, flip = false): { data: Float32
 			}
 		}
 	}
-	return { data, width };
+	return { data, width, textWidth };
 }
 
 // --- step 4: characters -------------------------------------------------------------------------
@@ -361,11 +363,13 @@ export function parseDictionary(fileText: string): string[] {
  * The recognition model answers with one guess per narrow slice of the line. Repeated guesses
  * and "no character" slices are dropped; what remains is the text.
  */
-export function decodeLine(output: ModelOutput, chars: string[]): { text: string; confidence: number; scores: number[] } {
+export function decodeLine(output: ModelOutput, chars: string[]): { text: string; confidence: number; scores: number[]; at: number[] } {
 	const steps = output.dims[1];
 	const classes = output.dims[2];
 	let text = '';
 	const scores: number[] = [];
+	// Middle of each character's best slice, as a share of the model's input width.
+	const at: number[] = [];
 	let sum = 0;
 	let n = 0;
 	let last = 0;
@@ -384,17 +388,21 @@ export function decodeLine(output: ModelOutput, chars: string[]): { text: string
 			const char = chars[best] ?? '';
 			text += char;
 			// One score per character of the text (a class without a character adds none).
-			for (let i = 0; i < char.length; i++) scores.push(bestValue);
+			for (let i = 0; i < char.length; i++) {
+				scores.push(bestValue);
+				at.push((t + 0.5) / steps);
+			}
 			sum += bestValue;
 			n++;
 		} else if (best !== 0 && scores.length && bestValue > scores[scores.length - 1]) {
 			// The same character over several slices: its best slice counts.
 			sum += bestValue - scores[scores.length - 1];
 			scores[scores.length - 1] = bestValue;
+			at[at.length - 1] = (t + 0.5) / steps;
 		}
 		last = best;
 	}
-	return { text, confidence: n ? sum / n : 0, scores };
+	return { text, confidence: n ? sum / n : 0, scores, at };
 }
 
 // --- all steps ----------------------------------------------------------------------------------
@@ -503,8 +511,9 @@ async function readOnce(pic: Picture, models: Models, options: ReadOptions): Pro
 	for (const { box, flip } of candidates) {
 		const input = lineInput(pic, box, flip);
 		const out = await models.recognition(input.data, [1, 3, LINE_HEIGHT, input.width]);
-		const { text, confidence, scores } = decodeLine(out, models.chars);
-		if (text) read.push({ text, confidence, scores, box, flip });
+		const { text, confidence, scores, at } = decodeLine(out, models.chars);
+		// The input is padded on the right up to a full step: positions are shares of the text's own width.
+		if (text) read.push({ text, confidence, scores, at: at.map((a) => (a * input.width) / input.textWidth), box, flip });
 		// The code is all that is wanted; the remaining lines are not worth the time.
 		if (accept?.(text)) {
 			flipped = flip;

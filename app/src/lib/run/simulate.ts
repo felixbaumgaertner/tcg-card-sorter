@@ -132,6 +132,9 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 		rollMs: 5,
 		// Ordinary lines come later than the protocol lines, as over Bluetooth.
 		lateMs: 4,
+		// The drawers are not emptied in these runs: no limit (the limit has its own tests).
+		capA: 0,
+		capB: 0,
 		faults: o.machine,
 		seed: o.seed
 	});
@@ -290,7 +293,8 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 				rejectedReadable,
 				pauses: run.pauses,
 				drops,
-				timeouts: machine.received.length ? run.log.filter((l) => /No slot was named/.test(l)).length : 0,
+				// (the board's own time-out, or this page's stop just before it: a look that was not finished in time)
+				timeouts: machine.received.length ? run.log.filter((l) => /No slot was named/.test(l)).length + run.entries.filter((e) => /too long/.test(e.reason)).length : 0,
 				refused: machine.refused.length,
 				answers: machine.answered.length,
 				finished: run.state === 'finished',

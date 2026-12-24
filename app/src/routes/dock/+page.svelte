@@ -172,7 +172,7 @@
 			const t0 = performance.now();
 			const pic = grab(video!);
 			const geometry = check(pic);
-			const found = await readDock(pic, dock, models, { ...$state.snapshot(setup.dock), known });
+			const found = await readDock(pic, dock, models, { ...$state.snapshot(setup.dock), known, markCheck: undefined });
 			const ms = Math.round(performance.now() - t0);
 			const code = found.code;
 			last = {

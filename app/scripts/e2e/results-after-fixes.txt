@@ -1,0 +1,292 @@
+Browser check after the fixes, build {"version":"1798146265203"}, 2026-12-24, run in four parts (ONLY=...), 0 defects in each.
+
+######## part f1
+e2e run of http://localhost:45549/tcg-card-sorter at 2026-12-24T21:04:42.694Z; build {"version":"1798146265203"}
+
+## Pages at 412 x 915: console errors and overflow
+  /: h1 "Card Sorter"
+  /probe: h1 "What this phone can do"
+  /arm: h1 "Arm set-up"
+  /dock: h1 "Dock reader"
+  /sort: h1 "Sort tables"
+  /run: h1 "Sorting run"
+  /ocr-test: h1 "Reader test"
+
+## Run of 8 cards, sort by domain (pretend machine, pretend camera, 10 % unread)
+  status: Finished | The run is over: 8 cards went into drawers, 0 of them into the reject drawer. | Start again
+  totals[run by domain]: drawers=0,2,2,1,2,0,0,0,1,0 (8) red=0 left-the-stack=8 emptied=0 physical=0,2,2,1,2,0,0,0,1,0 (8) log=8 board=8 OK
+    note: 8 cards in the drawers, worth 43.97 € (SAMPLE: made-up numbers, not market prices). Sorted 8, rejected 0, pauses 0, flagged 0, the machine counts 8, one look 300 ms.
+
+## Run of 8 cards, sort by rarity (pretend machine, pretend camera, 10 % unread)
+  status: Finished | The run is over: 8 cards went into drawers, 1 of them into the reject drawer. | Start again
+  totals[run by rarity]: drawers=0,2,2,1,1,1,0,0,0,1 (8) red=0 left-the-stack=8 emptied=0 physical=0,2,2,1,1,1,0,0,0,1 (8) log=8 board=8 OK
+    note: 8 cards in the drawers, worth 36.19 € (SAMPLE: made-up numbers, not market prices). Sorted 7, rejected 1, pauses 0, flagged 0, the machine counts 8, one look 300 ms.
+
+## Run of 8 cards, sort by value (pretend machine, pretend camera, 10 % unread)
+  status: Finished | The run is over: 8 cards went into drawers, 3 of them into the reject drawer. | Start again
+  totals[run by value]: drawers=1,0,1,2,0,0,0,1,0,3 (8) red=0 left-the-stack=8 emptied=0 physical=1,0,1,2,0,0,0,1,0,3 (8) log=8 board=8 OK
+    note: 8 cards in the drawers, worth 70.46 € (SAMPLE: made-up numbers, not market prices). Sorted 5, rejected 3, pauses 0, flagged 0, the machine counts 8, one look 300 ms.
+
+## Run of 8 cards, sort by setnum (pretend machine, pretend camera, 10 % unread)
+  Start is disabled: Ready | No ranges set: every card would be rejected. | Start
+
+## Full order by set and number: every pass to the end (6 cards a pass), a jam in pass 2
+  passes offered: 4
+  pass 1 note: Full order: 1577 card kinds (whole list of the chosen sets; pass 1 fixes it), 4 passes. After this pass:
+  pass 1 end: Finished | The run is over: 6 cards went into drawers, 0 of them into the reject drawer. | Take the piles out without shuffling. | Pile of drawer 1 goes down first, then on top of it, in exactly this order: 2, 3, 4, 5, 6, 7, 8, 9 (up to drawer 9). | THE PILE OF REJECT DRAWER 10 STAYS OUT: do NOT put it on the stack and do NOT feed it again in the next pass (after pass 1 only, it may be run through pass 1 once more before the piles are gathered; otherwise sort its cards in by hand at the end). | A drawer you emptied during this pass has part-piles: KEEP them, and put them together first, the EARLIER part at the bottom, the later part on top, without shuffling. Then it goes into its place as one pile. | Put the stack into the feeder as it is and start pass 2. If it is more than the feeder holds (500 cards): the BOTTOM part goes in first; the next part goes on top of it when there is room, and so on. Never the top part first. | Start again
+  totals[pass 1]: drawers=2,1,1,0,1,0,0,0,1,0 (6) red=0 left-the-stack=6 emptied=0 physical=2,1,1,0,1,0,0,0,1,0 (6) log=6 board=6 OK
+    note: 6 cards in the drawers, worth 85.45 € (SAMPLE: made-up numbers, not market prices). Sorted 6, rejected 0, pauses 0, flagged 0, the machine counts 6, one look 300 ms.
+  pass 2 note: Full order: 1577 card kinds (whole list as it was at pass 1, fixed), 4 passes. After this pass:
+  pass 2 pause: Take the card out | Take the card off the platform and lay it ASIDE (not back on the stack: in pass 2 it would end out of place). Sort it in by hand at the end. Then press Resume. | Paused at card 9: The card lies crooked or short: only the LEFT corner sensor sees it. Take it off, lay it aside, then Resume. | PASS 2 OF A FULL ORDER: do NOT put the card back on the stack (it would be fed last and end out of place). Lay it aside and sort it in by hand at the end. | Resume | Forget this run
+  pass 2 end: Finished | The run is over: 6 cards went into drawers, 0 of them into the reject drawer. | 1 card(s) were laid aside in this run: sort them in by hand (in a full order: after the last pass). | Take the piles out without shuffling. | Pile of drawer 1 goes down first, then on top of it, in exactly this order: 2, 3, 4, 5, 6, 7, 8, 9 (up to drawer 9). | THE PILE OF REJECT DRAWER 10 STAYS OUT: do NOT put it on the stack and do NOT feed it again in the next pass (sort its cards in by hand at the end). | A drawer you emptied during this pass has part-piles: KEEP them, and put them together first, the EARLIER part at the bottom, the later part on top, without shuffling. Then it goes into its place as one pile. | Put the stack into the feeder as it is and start pass 3. If it is more than the feeder holds (500 cards): the BOTTOM part goes in first; the next part goes on top of it when there is room, and so on. Never the top part first. | Start again
+  totals[pass 2]: drawers=0,1,0,1,1,0,0,2,1,0 (6) red=0 left-the-stack=6 emptied=0 physical=0,1,0,1,1,0,0,2,1,0 (6) log=12 board=6 OK
+    note: 6 cards in the drawers, worth 99.02 € (SAMPLE: made-up numbers, not market prices). Sorted 6, rejected 0, pauses 1, flagged 0, the machine counts 6, one look 300 ms.
+    (session log 12 rows, drawers 6, emptied 0)
+  pass 3 note: Full order: 1577 card kinds (whole list as it was at pass 1, fixed), 4 passes. After this pass:
+  pass 3 end: Finished | The run is over: 6 cards went into drawers, 0 of them into the reject drawer. | Take the piles out without shuffling. | Pile of drawer 1 goes down first, then on top of it, in exactly this order: 2, 3, 4, 5, 6, 7, 8, 9 (up to drawer 9). | THE PILE OF REJECT DRAWER 10 STAYS OUT: do NOT put it on the stack and do NOT feed it again in the next pass (sort its cards in by hand at the end). | A drawer you emptied during this pass has part-piles: KEEP them, and put them together first, the EARLIER part at the bottom, the later part on top, without shuffling. Then it goes into its place as one pile. | Put the stack into the feeder as it is and start pass 4. If it is more than the feeder holds (500 cards): the BOTTOM part goes in first; the next part goes on top of it when there is room, and so on. Never the top part first. | Start again
+  totals[pass 3]: drawers=2,2,2,0,0,0,0,0,0,0 (6) red=0 left-the-stack=6 emptied=0 physical=2,2,2,0,0,0,0,0,0,0 (6) log=18 board=6 OK
+    note: 6 cards in the drawers, worth 38.73 € (SAMPLE: made-up numbers, not market prices). Sorted 6, rejected 0, pauses 0, flagged 0, the machine counts 6, one look 300 ms.
+    (session log 18 rows, drawers 6, emptied 0)
+  pass 4 note: Full order: 1577 card kinds (whole list as it was at pass 1, fixed), 4 passes. After this pass:
+  pass 4 end: Finished | The run is over: 6 cards went into drawers, 0 of them into the reject drawer. | Take the piles out without shuffling. | Pile of drawer 1 goes down first, then on top of it, in exactly this order: 2, 3, 4, 5, 6, 7, 8, 9 (up to drawer 9). | THE PILE OF REJECT DRAWER 10 STAYS OUT: do NOT put it on the stack (sort its cards in by hand at the end). | A drawer you emptied during this pass has part-piles: KEEP them, and put them together first, the EARLIER part at the bottom, the later part on top, without shuffling. Then it goes into its place as one pile. | The stack is now in order, first card at the bottom. | The whole stack went through the last pass: the order is done (unlocks the sort settings) Start again
+  totals[pass 4]: drawers=2,3,1,0,0,0,0,0,0,0 (6) red=0 left-the-stack=6 emptied=0 physical=2,3,1,0,0,0,0,0,0,0 (6) log=24 board=6 OK
+    note: 6 cards in the drawers, worth 57.50 € (SAMPLE: made-up numbers, not market prices). Sorted 6, rejected 0, pauses 0, flagged 0, the machine counts 6, one look 300 ms.
+    (session log 24 rows, drawers 6, emptied 0)
+
+## Pause / take a drawer out, empty a drawer, resume; Stop; Forget this run
+  just after Pause: Wait… | The machine finishes the card in work. Do NOT pull a drawer yet.
+  paused: Paused: drawers may come out now | Take the drawer out, empty it, push it back in, and say which one. A card on the platform stays there. Resume only when every drawer is back. | I emptied drawer 2 (1) | I emptied drawer 4 (2) | I emptied drawer 7 (1) | Paused at card 4: Paused on request. | All drawers are in: resume
+  clicked "I emptied drawer 2 (1)"
+  dialogs: Platform and gate stand level, and the platform is empty? / All drawers are back in?
+  totals[pause and resume]: drawers=0,1,0,2,0,0,1,0,0,0 (4) red=0 left-the-stack=5 emptied=1 physical=0,1,0,2,0,0,1,0,0,0 (4) log=5 board=5 OK
+    note: 4 cards in the drawers, worth 2.33 € (SAMPLE: made-up numbers, not market prices). Sorted 5, rejected 0, pauses 1, flagged 0, the machine counts 5, one look 300 ms.
+  after Stop: Take the card out | Take the card off the platform, put it back on the stack, then press Resume. | Paused at card 6: Stopped. | Resume | Forget this run
+  totals[stop]: drawers=0,1,0,2,0,0,1,0,0,0 (4) red=0 left-the-stack=5 emptied=1 physical=0,1,0,2,0,0,1,0,0,0 (4) log=5 board=5 OK
+    note: 4 cards in the drawers, worth 2.33 € (SAMPLE: made-up numbers, not market prices). Sorted 5, rejected 0, pauses 2, flagged 0, the machine counts 5, one look 300 ms.
+  after Forget this run: Ready | Start
+  totals[forget after stop]: drawers=0,1,0,2,0,0,1,0,0,0 (4) red=0 left-the-stack=5 emptied=1 physical=0,1,0,2,0,0,1,0,0,0 (4) log=5 board=5 OK
+    note: 4 cards in the drawers, worth 2.33 € (SAMPLE: made-up numbers, not market prices). Sorted 5, rejected 0, pauses 2, flagged 0, the machine counts 5, one look 300 ms.
+
+## Drawer full (capacity 2 everywhere)
+  screen: Drawer 6 is full | Take the drawer out, empty it, push it back in, and say which one. A card on the platform stays there. Resume only when every drawer is back. | I emptied drawer 1 (2) | I emptied drawer 3 (1) | I emptied drawer 4 (1) | I emptied drawer 6 (2) | I emptied drawer 7 (2) | Card 9: drawer 6 is full (Order). Take that drawer out, empty it, put it back, then resume. The card stays on the platform. | All drawers are in: resume
+  totals[drawer full]: drawers=2,0,1,1,0,2,2,0,0,0 (8) red=0 left-the-stack=8 emptied=0 physical=2,0,1,1,0,2,2,0,0,0 (8) log=8 board=8 OK
+    note: 8 cards in the drawers, worth 53.07 € (SAMPLE: made-up numbers, not market prices). Sorted 8, rejected 0, pauses 1, flagged 0, the machine counts 8, one look 300 ms.
+  after resume: 6 | Grand Strategem | card 10 · Order | dropping… | Pause / take a drawer out Stop
+  next card dropped: card 10 into 6
+  totals[drawer full, stopped]: drawers=2,0,1,1,0,1,2,0,0,0 (7) red=0 left-the-stack=9 emptied=2 physical=2,0,1,1,0,1,2,0,0,0 (7) log=9 board=9 OK
+    note: 7 cards in the drawers, worth 49.44 € (SAMPLE: made-up numbers, not market prices). Sorted 9, rejected 0, pauses 2, flagged 0, the machine counts 9, one look 300 ms.
+
+## Two runs in a row without emptying the drawers (Start again)
+  totals[first run of 4]: drawers=0,1,0,2,0,0,1,0,0,0 (4) red=0 left-the-stack=4 emptied=0 physical=0,1,0,2,0,0,1,0,0,0 (4) log=4 board=4 OK
+    note: 4 cards in the drawers, worth 1.65 € (SAMPLE: made-up numbers, not market prices). Sorted 4, rejected 0, pauses 0, flagged 0, the machine counts 4, one look 300 ms.
+  (dialog "Are ALL drawers empty now?" answered Cancel: no, cards lie in them)
+  totals[second run of 4 (Start again, drawers not emptied)]: drawers=0,1,1,3,0,1,2,0,0,0 (8) red=0 left-the-stack=8 emptied=0 physical=0,1,1,3,0,1,2,0,0,0 (8) log=8 board=4 OK
+    note: 8 cards in the drawers, worth 67.79 € (SAMPLE: made-up numbers, not market prices). Sorted 4, rejected 0, pauses 0, flagged 0, the machine counts 4, one look 300 ms.
+
+==== DEFECTS ====
+
+######## part f2
+e2e run of http://localhost:37797/tcg-card-sorter at 2026-12-24T21:06:57.495Z; build {"version":"1798146265203"}
+
+## Every fault of the pretend machine, one at a time (run "until stopped")
+
+### fault: not-flat
+  screen: Take the card out | Take the card off the platform, put it back on the stack, then press Resume. | Paused at card 3: The card lies crooked or short: only the LEFT corner sensor sees it. Take it off, put it back on the stack, then Resume. | Resume | Forget this run
+  totals[fault not-flat]: drawers=0,0,0,1,2,0,0,0,0,0 (3) red=0 left-the-stack=3 emptied=0 physical=0,0,0,1,2,0,0,0,0,0 (3) log=3 board=3 OK
+    note: 3 cards in the drawers, worth 24.88 € (SAMPLE: made-up numbers, not market prices). Sorted 3, rejected 0, pauses 1, flagged 0, the machine counts 3, one look 300 ms.
+
+### fault: jam-no-card
+  screen: No card arrived | No card lies on the platform, so there is none to take out. Look at the stack and between the rollers and the platform (the machine's words are below), put right what you find, then press Resume. | Paused at card 6: No card reached the platform (both corner sensors empty). Look between rollers and platform, then Resume. | Resume | Forget this run
+  totals[fault jam-no-card]: drawers=0,0,2,1,2,0,0,0,0,0 (5) red=0 left-the-stack=5 emptied=0 physical=0,0,2,1,2,0,0,0,0,0 (5) log=5 board=5 OK
+    note: 5 cards in the drawers, worth 26.49 € (SAMPLE: made-up numbers, not market prices). Sorted 5, rejected 0, pauses 2, flagged 0, the machine counts 5, one look 300 ms.
+
+### fault: moved-while-waiting
+  screen: Take the card out | Take the card off the platform, put it back on the stack, then press Resume. | Paused at card 9: The card moved on the platform before the gate opened. Take it off, put it back on the stack, then Resume. | Resume | Forget this run
+  totals[fault moved-while-waiting]: drawers=0,1,3,1,2,0,0,0,0,0 (7) red=0 left-the-stack=7 emptied=0 physical=0,1,3,1,2,0,0,0,0,0 (7) log=7 board=7 OK
+    note: 7 cards in the drawers, worth 45.33 € (SAMPLE: made-up numbers, not market prices). Sorted 7, rejected 0, pauses 3, flagged 0, the machine counts 7, one look 300 ms.
+
+### fault: moved-during-tilt
+  screen: Take the card out | Take the card off the platform, put it back on the stack, then press Resume. | Paused at card 11: The card moved on the platform before the gate opened. Take it off, put it back on the stack, then Resume. | Resume | Forget this run
+  totals[fault moved-during-tilt]: drawers=0,1,3,1,2,0,1,0,0,0 (8) red=0 left-the-stack=8 emptied=0 physical=0,1,3,1,2,0,1,0,0,0 (8) log=8 board=8 OK
+    note: 8 cards in the drawers, worth 49.00 € (SAMPLE: made-up numbers, not market prices). Sorted 8, rejected 0, pauses 4, flagged 0, the machine counts 8, one look 300 ms.
+
+### fault: still-seen-after-drop
+  screen: Take the card out | Take the card off the platform, put it back on the stack, then press Resume. | Paused at card 13: After the drop a card is still seen on the platform; this card was NOT counted. Take it off, put it back on the stack, then Resume. | Resume | Forget this run
+  totals[fault still-seen-after-drop]: drawers=0,1,4,1,2,0,1,0,0,0 (9) red=0 left-the-stack=9 emptied=0 physical=0,1,4,1,2,0,1,0,0,0 (9) log=9 board=9 OK
+    note: 9 cards in the drawers, worth 70.10 € (SAMPLE: made-up numbers, not market prices). Sorted 9, rejected 0, pauses 5, flagged 0, the machine counts 9, one look 300 ms.
+
+### fault: did-not-leave-took-off
+  screen: Take the card out | Take the card off the platform, put it back on the stack, then press Resume. | Paused at card 15: The card did not leave the platform at the first tilt (no retry). Take it out from the top. Then either put it into drawer 5 by hand and press "It lies in its drawer now (it fell, or I put it there): count it", or put it back on the stack and press "I took the card off the platform: resume". | I took the card off the platform: resume It lies in its drawer now (it fell, or I put it there): count it | Forget this run
+  totals[fault did-not-leave-took-off]: drawers=0,2,4,1,3,0,1,0,0,0 (11) red=0 left-the-stack=11 emptied=0 physical=0,2,4,1,3,0,1,0,0,0 (11) log=11 board=11 OK
+    note: 11 cards in the drawers, worth 70.17 € (SAMPLE: made-up numbers, not market prices). Sorted 11, rejected 0, pauses 6, flagged 0, the machine counts 11, one look 300 ms.
+
+### fault: did-not-leave-fell-count-it
+  screen: Take the card out | Take the card off the platform, put it back on the stack, then press Resume. | Paused at card 18: The card did not leave the platform at the first tilt (no retry). Take it out from the top. Then either put it into drawer 5 by hand and press "It lies in its drawer now (it fell, or I put it there): count it", or put it back on the stack and press "I took the card off the platform: resume". | I took the card off the platform: resume It lies in its drawer now (it fell, or I put it there): count it | Forget this run
+  drawer 5: 3 -> 4 after "count it"
+  totals[fault did-not-leave-fell-count-it]: drawers=0,2,4,1,4,1,2,0,0,0 (14) red=0 left-the-stack=14 emptied=0 physical=0,2,4,1,4,1,2,0,0,0 (14) log=14 board=14 OK
+    note: 14 cards in the drawers, worth 104.95 € (SAMPLE: made-up numbers, not market prices). Sorted 14, rejected 0, pauses 7, flagged 0, the machine counts 14, one look 300 ms.
+
+### fault: odd-time-CHECK
+  screen: Look into drawers 7, 6, 8 | A card left at an unusual time. Check that it lies in drawer 7, then press Resume. | CHECK drawer 7 and its neighbours 6 and 8: card 21 left the platform after 410 ms, usual is 150 to 260 ms | Paused at card 21: The card left at an unusual time (line above). Platform and gate stay as they are: look into the pipe and the drawers, then Resume. | Resume | Forget this run
+  totals[fault odd-time-CHECK]: drawers=0,2,4,1,4,1,4,0,0,0 (16) red=0 left-the-stack=16 emptied=0 physical=0,2,4,1,4,1,4,0,0,0 (16) log=16 board=16 OK
+    note: 16 cards in the drawers, worth 106.09 € (SAMPLE: made-up numbers, not market prices). Sorted 16, rejected 0, pauses 8, flagged 1, the machine counts 16, one look 300 ms.
+
+### fault: odd-time-then-slid-back
+  screen: Look into drawers 2, 1, 3 | A card left at an unusual time. Check that it lies in drawer 2, then press Resume. | CHECK drawer 2 and its neighbours 1 and 3: card 23 left the platform after 410 ms, usual is 150 to 260 ms | Paused at card 23: The card left at an unusual time (line above). Platform and gate stay as they are: look into the pipe and the drawers, then Resume. | Resume | Forget this run
+  after slid back: Take the card out | Take the card off the platform, put it back on the stack, then press Resume. | Paused at card 24: The card counted before the pause is back on the platform: it is NOT counted any more. Take it off, put it back on the stack, then Resume. | Resume | Forget this run
+  totals[slid back (before taking it off)]: drawers=0,2,4,1,4,1,4,0,0,0 (16) red=0 left-the-stack=16 emptied=0 physical=0,2,4,1,4,1,4,0,0,0 (16) log=17 board=16 OK
+    note: 16 cards in the drawers, worth 106.09 € (SAMPLE: made-up numbers, not market prices). Sorted 16, rejected 0, pauses 10, flagged 2, the machine counts 16, one look 300 ms.
+    (session log 17 rows, drawers 16, emptied 0)
+  totals[fault odd-time-then-slid-back]: drawers=0,3,4,1,4,1,4,0,0,0 (17) red=0 left-the-stack=17 emptied=0 physical=0,3,4,1,4,1,4,0,0,0 (17) log=18 board=17 OK
+    note: 17 cards in the drawers, worth 106.26 € (SAMPLE: made-up numbers, not market prices). Sorted 17, rejected 0, pauses 10, flagged 2, the machine counts 17, one look 300 ms.
+    (session log 18 rows, drawers 17, emptied 0)
+
+### fault: connection-lost-while-looking
+  screen: Connection lost | The machine finishes the card in work and pauses by itself. | Connect again
+  after Connect again: Connected again | A card on the platform stays where it is. | Connected again. If the machine still holds the run, Resume goes on with the card that lies on the platform. | Resume | Forget this run
+  totals[fault connection-lost-while-looking]: drawers=0,3,4,1,4,1,5,0,0,0 (18) red=0 left-the-stack=18 emptied=0 physical=0,3,4,1,4,1,5,0,0,0 (18) log=19 board=18 OK
+    note: 18 cards in the drawers, worth 107.80 € (SAMPLE: made-up numbers, not market prices). Sorted 18, rejected 0, pauses 10, flagged 2, the machine counts 18, one look 300 ms.
+    (session log 19 rows, drawers 18, emptied 0)
+
+### fault: connection-lost-while-card-falls
+  screen: Connection lost | The machine finishes the card in work and pauses by itself. | Connect again
+  after Connect again: Connected again | A card on the platform stays where it is. | Connected again. If the machine still holds the run, Resume goes on with the card that lies on the platform. | Resume | Forget this run
+  totals[fault connection-lost-while-card-falls]: drawers=0,3,4,1,5,1,6,0,0,0 (20) red=0 left-the-stack=20 emptied=0 physical=0,3,4,1,5,1,6,0,0,0 (20) log=21 board=20 OK
+    note: 20 cards in the drawers, worth 160.38 € (SAMPLE: made-up numbers, not market prices). Sorted 20, rejected 0, pauses 10, flagged 2, the machine counts 20, one look 300 ms.
+    (session log 21 rows, drawers 20, emptied 0)
+
+### fault: lost-lines
+  screen: 8 | Windswept Hillock | card 34 · Colorless | feeding… | Pause / take a drawer out Stop
+  totals[fault lost-lines]: drawers=0,3,4,3,5,3,7,1,0,0 (26) red=0 left-the-stack=26 emptied=0 physical=0,3,4,3,5,3,7,1,0,0 (26) log=27 board=26 OK
+    note: 26 cards in the drawers, worth 169.99 € (SAMPLE: made-up numbers, not market prices). Sorted 26, rejected 0, pauses 10, flagged 2, the machine counts 26, one look 300 ms.
+    (session log 27 rows, drawers 26, emptied 0)
+
+### fault: board-restart-card-fell
+  screen: Connection lost | The machine finishes the card in work and pauses by itself. | Connect again
+  after Connect again: Ready | The machine is at card 0, this page's run was at card 36: the machine was restarted. | The machine holds no run any more (it was restarted, or the run was dropped). See the card to check by hand below. Take any card off the platform and start again. | Start
+  totals[restart, after Connect again]: drawers=0,3,4,3,5,3,7,1,0,0 (26) red=1(3) left-the-stack=27 emptied=0 physical=0,3,5,3,5,3,7,1,0,0 (27) log=27 board=0 OK
+    note: 26 cards in the drawers, worth 169.99 € (SAMPLE: made-up numbers, not market prices). Sorted 26, rejected 0, pauses 10, flagged 2, the machine counts 0, one look 300 ms.
+    (session log 27 rows, drawers 26, emptied 0)
+  totals[restart, after Resume]: drawers=0,3,4,3,5,3,7,1,0,0 (26) red=1(3) left-the-stack=27 emptied=0 physical=0,3,5,3,5,3,7,1,0,0 (27) log=27 board=0 OK
+    note: 26 cards in the drawers, worth 169.99 € (SAMPLE: made-up numbers, not market prices). Sorted 26, rejected 0, pauses 10, flagged 2, the machine counts 0, one look 300 ms.
+    (session log 27 rows, drawers 26, emptied 0)
+  totals[restart, red card counted]: drawers=0,3,5,3,5,3,7,1,0,0 (27) red=0 left-the-stack=27 emptied=0 physical=0,3,5,3,5,3,7,1,0,0 (27) log=28 board=0 OK
+    note: 27 cards in the drawers, worth 170.15 € (SAMPLE: made-up numbers, not market prices). Sorted 27, rejected 0, pauses 10, flagged 2, the machine counts 0, one look 300 ms.
+    (session log 28 rows, drawers 27, emptied 0)
+  (clicked "Start" to go on)
+  (dialog "Are ALL drawers empty now?" answered Cancel: no, cards lie in them)
+  totals[fault board-restart-card-fell]: drawers=0,3,5,4,5,3,7,1,0,0 (28) red=0 left-the-stack=28 emptied=0 physical=0,3,5,4,5,3,7,1,0,0 (28) log=29 board=1 OK
+    note: 28 cards in the drawers, worth 172.28 € (SAMPLE: made-up numbers, not market prices). Sorted 1, rejected 0, pauses 0, flagged 0, the machine counts 1, one look 300 ms.
+    (session log 29 rows, drawers 28, emptied 0)
+
+### fault: program-restart-at-did-not-leave-card-fell
+  screen: Take the card out | Take the card off the platform, put it back on the stack, then press Resume. | Paused at card 2: The card did not leave the platform at the first tilt (no retry). Take it out from the top. Then either put it into drawer 6 by hand and press "It lies in its drawer now (it fell, or I put it there): count it", or put it back on the stack and press "I took the card off the platform: resume". | I took the card off the platform: resume It lies in its drawer now (it fell, or I put it there): count it | Forget this run
+  after Connect again: Ready | The machine is idle. | The machine holds no run any more (it was restarted, or the run was dropped). See the card to check by hand below. Take any card off the platform and start again. | Start
+  totals[program restart, after Connect again]: drawers=0,3,5,4,5,3,7,1,0,0 (28) red=1(6) left-the-stack=29 emptied=0 physical=0,3,5,4,5,4,7,1,0,0 (29) log=29 board=1 OK
+    note: 28 cards in the drawers, worth 172.28 € (SAMPLE: made-up numbers, not market prices). Sorted 1, rejected 0, pauses 1, flagged 0, the machine counts 1, one look 300 ms.
+    (session log 29 rows, drawers 28, emptied 0)
+  totals[program restart, red card counted]: drawers=0,3,5,4,5,4,7,1,0,0 (29) red=0 left-the-stack=29 emptied=0 physical=0,3,5,4,5,4,7,1,0,0 (29) log=30 board=1 OK
+    note: 29 cards in the drawers, worth 217.48 € (SAMPLE: made-up numbers, not market prices). Sorted 2, rejected 0, pauses 1, flagged 0, the machine counts 1, one look 300 ms.
+    (session log 30 rows, drawers 29, emptied 0)
+  (clicked "Start" to go on)
+  (dialog "Are ALL drawers empty now?" answered Cancel: no, cards lie in them)
+  totals[fault program-restart-at-did-not-leave-card-fell]: drawers=0,3,5,4,5,4,8,1,0,0 (30) red=0 left-the-stack=30 emptied=0 physical=0,3,5,4,5,4,8,1,0,0 (30) log=31 board=1 OK
+    note: 30 cards in the drawers, worth 218.14 € (SAMPLE: made-up numbers, not market prices). Sorted 1, rejected 0, pauses 0, flagged 0, the machine counts 1, one look 300 ms.
+    (session log 31 rows, drawers 30, emptied 0)
+
+### fault: board-restart-card-still-on-platform
+  screen: Connection lost | The machine finishes the card in work and pauses by itself. | Connect again
+  after Connect again: Ready | The machine is at card 0, this page's run was at card 4: the machine was restarted. | The machine holds no run any more (it was restarted, or the run was dropped). See the card to check by hand below. Take any card off the platform and start again. | Start
+  red: Look into drawer 6 by hand: "Daring Poro" (card 4) was sent there and the machine never confirmed it. Nobody knows whether it fell. It is in no drawer count until you say. Sent, never confirmed: the machine restarted. Why drawer 6: Order It lies in drawer 6: count it It is not there
+  entries: [{"card":3,"sent":7,"doneSlot":7,"pending":false},{"card":4,"sent":6,"doneSlot":null,"closed":true,"pending":false}]
+  (clicked "Start" to go on)
+  (dialog "Are ALL drawers empty now?" answered Cancel: no, cards lie in them)
+  totals[fault board-restart-card-still-on-platform]: drawers=1,3,5,4,5,4,8,1,0,0 (31) red=0 left-the-stack=31 emptied=0 physical=1,3,5,4,5,4,8,1,0,0 (31) log=32 board=1 OK
+    note: 31 cards in the drawers, worth 218.27 € (SAMPLE: made-up numbers, not market prices). Sorted 1, rejected 0, pauses 0, flagged 0, the machine counts 1, one look 300 ms.
+    (session log 32 rows, drawers 31, emptied 0)
+
+### did not leave, it fell meanwhile, then "Forget this run"
+  after forget: Ready | Start
+  red: Look into drawer 2 by hand: "Master Yi Meditative" (card 2) was sent there and the machine never confirmed it. Nobody knows whether it fell. It is in no drawer count until you say. The machine could not say whether it left; the run was forgotten. Why drawer 2: Calm It lies in drawer 2: count it It is not there
+  totals[forget with a card that did not leave and then fell]: drawers=1,3,5,4,5,4,8,1,0,0 (31) red=1(2) left-the-stack=32 emptied=0 physical=1,4,5,4,5,4,8,1,0,0 (32) log=32 board=1 OK
+    note: 31 cards in the drawers, worth 218.27 € (SAMPLE: made-up numbers, not market prices). Sorted 1, rejected 0, pauses 1, flagged 0, the machine counts 1, one look 300 ms.
+    (session log 32 rows, drawers 31, emptied 0)
+  totals[forget with a fallen card, red card counted]: drawers=1,4,5,4,5,4,8,1,0,0 (32) red=0 left-the-stack=32 emptied=0 physical=1,4,5,4,5,4,8,1,0,0 (32) log=33 board=1 OK
+    note: 32 cards in the drawers, worth 219.68 € (SAMPLE: made-up numbers, not market prices). Sorted 2, rejected 0, pauses 1, flagged 0, the machine counts 1, one look 300 ms.
+    (session log 33 rows, drawers 32, emptied 0)
+  (clicked "Start" to go on)
+  (dialog "Are ALL drawers empty now?" answered Cancel: no, cards lie in them)
+
+### did not leave, then "Forget this run"
+  after forget: Ready | Start
+  red: Look into drawer 4 by hand: "Lucian Merciless Alternate Art" (card 3) was sent there and the machine never confirmed it. Nobody knows whether it fell. It is in no drawer count until you say. The machine could not say whether it left; the run was forgotten. Why drawer 4: Body It lies in drawer 4: count it It is not there
+  totals[forget with a card that did not leave]: drawers=1,4,5,4,5,4,8,1,0,0 (32) red=1(4) left-the-stack=32 emptied=0 physical=1,4,5,4,5,4,8,1,0,0 (32) log=33 board=0 OK
+    note: 32 cards in the drawers, worth 219.68 € (SAMPLE: made-up numbers, not market prices). Sorted 0, rejected 0, pauses 1, flagged 0, the machine counts 0, one look 300 ms.
+    (session log 33 rows, drawers 32, emptied 0)
+  totals[forget, red card answered "not there"]: drawers=1,4,5,4,5,4,8,1,0,0 (32) red=0 left-the-stack=32 emptied=0 physical=1,4,5,4,5,4,8,1,0,0 (32) log=33 board=0 OK
+    note: 32 cards in the drawers, worth 219.68 € (SAMPLE: made-up numbers, not market prices). Sorted 0, rejected 0, pauses 1, flagged 0, the machine counts 0, one look 300 ms.
+    (session log 33 rows, drawers 32, emptied 0)
+
+==== DEFECTS ====
+
+######## part f3
+e2e run of http://localhost:38123/tcg-card-sorter at 2026-12-24T21:08:18.376Z; build {"version":"1798146265203"}
+
+## Reload in the middle of a run, then Connect
+  reload while card 3 falls into 2; physical 0,1,0,1,0,0,1,0,0,0
+  tiles after reload (before connect): 0,0,0,1,0,0,1,0,0,0 (before reload 0 / 80,0 / 80,0 / 80,1 / 80,0 / 40,0 / 80,1 / 80,0 / 80,0 / 80,0 / 40)
+  after Connect: Is the platform empty? | Take any card off the platform. Then the two servos are set level. If the machine was just switched on, it asks you in the next step to level them by hand first. | Platform is empty: set level
+  red: Look into drawer 2 by hand: "Tasty Faefolk" (card 3) was sent there and the machine never confirmed it. Nobody knows whether it fell. It is in no drawer count until you say. Sent, never confirmed; the page was loaded anew. Why drawer 2: Calm It lies in drawer 2: count it It is not there
+  physical cards in drawers 3; page counts 2 + red 1
+  (clicked "Platform is empty: set level" to go on)
+  (clicked "Both are level, platform is empty" to go on)
+  (clicked "Start" to go on)
+  (dialog "Are ALL drawers empty now?" answered OK: yes)
+
+### reload while paused at "did not leave"
+  after Connect: Is the platform empty? | Take any card off the platform. Then the two servos are set level. If the machine was just switched on, it asks you in the next step to level them by hand first. | Platform is empty: set level
+  red: Look into drawer 4 by hand: "Renekton, Brute" (card 3) was sent there and the machine never confirmed it. Nobody knows whether it fell. It is in no drawer count until you say. Not confirmed when the page was loaded anew, and the machine holds no run any more. Why drawer 4: Body It lies in drawer 4: count it It is not there
+
+## Strict and name check (need the camera: a made-up dock set-up and Chromium's fake camera)
+  eyes by default: camera
+  after Connect: Is the platform empty? | Take any card off the platform. Then the two servos are set level. If the machine was just switched on, it asks you in the next step to level them by hand first. | Platform is empty: set level; error: 
+  name check visible true checked true; strict visible true checked true
+  fake camera picture 3840x2160: dock set-up made to fit
+  after reload: name check false, strict false
+  camera run (fake picture): Finished | The run is over: 2 cards went into drawers, 2 of them into the reject drawer. | Start again
+  reader line: Text reader: processor, self-test read "OGN 123/298".
+  totals[camera run with fake picture]: drawers=0,0,0,0,0,0,0,0,0,2 (2) red=0 left-the-stack=2 emptied=0 physical=0,0,0,0,0,0,0,0,0,2 (2) log=2 board=2 OK
+    note: 2 cards in the drawers, worth 0.00 € (SAMPLE: made-up numbers, not market prices). Sorted 0, rejected 2, pauses 0, flagged 0, the machine counts 2, one look 2632 ms.
+
+==== DEFECTS ====
+
+######## part f4
+e2e run of http://localhost:33363/tcg-card-sorter at 2026-12-24T21:09:08.012Z; build {"version":"1798146265203"}
+
+## Offline reload through the service worker
+  cached entries: 56; controlled: true
+  offline /run: h1 "Sorting run"
+  offline /sort: h1 "Sort tables"
+  offline /dock: h1 "Dock reader"
+  offline /probe: h1 "What this phone can do"
+  offline /arm: h1 "Arm set-up"
+  offline /: h1 "Card Sorter"
+  offline reload of http://localhost:33363/tcg-card-sorter/: h1 "Card Sorter"
+  pretend run offline finished: true
+
+## Simulation /run?sim=7&cards=60, sort by domain (random faults of simulate.ts)
+  14 s; clicks {"Resume":15,"Connect again":1,"All drawers are in: resume":1,"I took the card off the platform: resume":1}
+  report: sorted 59 rejected 1 left 0 pauses 16 drops 1 finished true "Run finished: 60 sorted, 0 rejected, 0 flagged, 17 pauses."
+  page drawers 6,7,9,5,11,5,12,3,1,1 | machine drawers 6,7,9,5,11,5,12,3,1,1 | red 0
+
+## Simulation /run?sim=8&cards=60, sort by rarity (random faults of simulate.ts)
+  16 s; clicks {"Resume":16,"All drawers are in: resume":2,"Connect again":9}
+  report: sorted 58 rejected 2 left 0 pauses 9 drops 9 finished true "Run finished: 60 sorted, 0 rejected, 2 flagged, 18 pauses."
+  page drawers 13,12,11,9,7,6,0,0,0,2 | machine drawers 13,12,11,9,7,6,0,0,0,2 | red 0
+
+## Simulation /run?sim=9&cards=60, sort by value (random faults of simulate.ts)
+  14 s; clicks {"Resume":10,"Connect again":3,"All drawers are in: resume":2}
+  report: sorted 45 rejected 15 left 0 pauses 9 drops 3 finished true "Run finished: 60 sorted, 0 rejected, 0 flagged, 12 pauses."
+  page drawers 19,8,5,3,1,5,2,2,0,15 | machine drawers 19,8,5,3,1,5,2,2,0,15 | red 0
+
+==== DEFECTS ====

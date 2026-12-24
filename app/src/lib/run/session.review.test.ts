@@ -273,7 +273,7 @@ describe('review, fixed: what the page answers and when', () => {
 		expect(slow.state).toBe('feeding');
 	});
 
-	it('H1 without any new firmware line: the next "card done" count books the card that was lost', async () => {
+	it('H1: after a lost link only the card that the "count" line names is booked', async () => {
 		const wire = new Wire();
 		const sorter = new SortRun(wire, { look: async () => seen(), plan });
 		await sorter.start();
@@ -281,14 +281,132 @@ describe('review, fixed: what the page answers and when', () => {
 		await go(10);
 		wire.onClose!('Bluetooth connection lost'); // card 1 drops unseen
 		sorter.reconnected();
-		await sorter.resume();
-		wire.says('card ready 2');
-		await go(10);
-		wire.says('card done 2 slot 4 | 1900 ms | 2 so far');
-		await go(10);
-		expect(sorter.summary().perDrawer[4]).toBe(2);
+		wire.says('paired');
+		await go(1);
+		expect(wire.sent.slice(-2)).toEqual(['count', 'status']);
+		wire.says('count: 1 done, last card 1 slot 4, slots 0 0 0 1 0 0 0 0 0 0');
+		wire.says('sorter: paused, card number 1, 1 sorted, 0 rejected, 0 flagged, 1 pause');
+		await go(1);
+		expect(sorter.summary().perDrawer[4]).toBe(1);
 		expect(sorter.entries[0]).toMatchObject({ card: 1, doneSlot: 4, assumed: true });
 		expect(sorter.drift).toBe('');
+	});
+
+	it('cross-test: an old entry whose "to" never arrived is NOT booked when the board is one ahead for another reason', async () => {
+		const wire = new Wire();
+		const sorter = new SortRun(wire, { look: async () => seen(), plan });
+		await sorter.start();
+		wire.says('card ready 1');
+		await go(10); // `to 4 1` goes out and is lost with the link
+		wire.onClose!('Bluetooth connection lost');
+		sorter.reconnected();
+		wire.says('paired');
+		wire.says('count: 0 done, last card 0 slot 0, slots 0 0 0 0 0 0 0 0 0 0');
+		wire.says('sorter: paused, card number 1, 0 sorted, 0 rejected, 0 flagged, 1 pause');
+		await go(1);
+		await sorter.resume();
+		wire.says('card ready 2'); // the same card again, under a new number
+		await go(10);
+		expect(sorter.entries[0]).toMatchObject({ card: 1, doneSlot: null, closed: true });
+		wire.says('card done 2 slot 4 | 1900 ms | 1 so far');
+		await go(10);
+		// The link drops again; meanwhile the board rejects a crooked card 3 by itself.
+		wire.onClose!('Bluetooth connection lost');
+		sorter.reconnected();
+		wire.says('paired');
+		wire.says('count: 2 done, last card 3 slot 10, slots 0 0 0 1 0 0 0 0 0 1');
+		wire.says('sorter: paused, card number 3, 1 sorted, 1 rejected, 0 flagged, 2 pauses');
+		await go(1);
+		expect(sorter.entries[0].doneSlot).toBeNull();
+		expect(sorter.summary().perDrawer.slice(1)).toEqual([0, 0, 0, 1, 0, 0, 0, 0, 0, 1]);
+		expect(sorter.entries.at(-1)).toMatchObject({ card: 3, doneSlot: 10, kind: 'reject', looks: 0 });
+		expect(sorter.drift).toBe('');
+	});
+
+	it('cross-test: the last card falls while the link is down: the page finishes from "count" and an idle board', async () => {
+		const wire = new Wire();
+		const sorter = new SortRun(wire, { look: async () => seen(), plan }, { ...defaultRun, count: 1 });
+		await sorter.start();
+		wire.says('card ready 1');
+		await go(10);
+		wire.onClose!('Bluetooth connection lost'); // card 1 drops, "Run finished" is lost
+		sorter.reconnected();
+		wire.says('paired');
+		wire.says('count: 1 done, last card 1 slot 4, slots 0 0 0 1 0 0 0 0 0 0');
+		wire.says('sorter: idle');
+		await go(1);
+		expect(sorter.state).toBe('finished');
+		expect(sorter.summary().perDrawer[4]).toBe(1);
+		expect(sorter.finishedLine).toMatch(/ended while the connection was down/);
+	});
+
+	it('cross-test: the board restarted during a drop: the card is named for a look by hand, in no total', async () => {
+		const wire = new Wire();
+		const sorter = new SortRun(wire, { look: async () => seen(), plan });
+		await sorter.start();
+		wire.says('card ready 1');
+		await go(10);
+		wire.onClose!('Bluetooth connection lost');
+		sorter.reconnected();
+		wire.says('paired');
+		wire.says('count: 0 done, last card 0 slot 0, slots 0 0 0 0 0 0 0 0 0 0');
+		wire.says('sorter: idle');
+		await go(1);
+		expect(sorter.state).toBe('idle');
+		expect(sorter.message).toMatch(/holds no run any more/);
+		expect(sorter.doubts).toHaveLength(1);
+		expect(sorter.doubts[0]).toMatchObject({ card: 1, sent: 4, doneSlot: null, doubt: true });
+		expect(sorter.summary().perDrawer[4]).toBe(0);
+		// It stays through a new start, until the owner has looked.
+		const doubt = sorter.doubts[0];
+		await sorter.start();
+		expect(sorter.doubts).toEqual([doubt]);
+		sorter.settleDoubt(doubt, true);
+		expect(doubt).toMatchObject({ doneSlot: 4, assumed: true });
+		expect(sorter.doubts).toEqual([]);
+	});
+
+	it('cross-test: "resume" while the board still finishes a card is no lost run', async () => {
+		const wire = new Wire();
+		const sorter = new SortRun(wire, { look: async () => seen(), plan });
+		await sorter.start();
+		wire.says('card ready 1');
+		await go(10);
+		wire.onClose!('Bluetooth connection lost');
+		sorter.reconnected();
+		wire.says('paired');
+		wire.says('count: 0 done, last card 0 slot 0, slots 0 0 0 0 0 0 0 0 0 0');
+		wire.says('sorter: move, card number 1, 0 sorted, 0 rejected, 0 flagged, 0 pauses');
+		await go(1);
+		await sorter.resume();
+		wire.says('Nothing is paused.');
+		await go(1);
+		expect(sorter.state).toBe('paused');
+		expect(wire.sent.at(-1)).toBe('status');
+		wire.says('sorter: move, card number 1, 0 sorted, 0 rejected, 0 flagged, 0 pauses');
+		wire.says('card done 1 slot 4 | 1900 ms | 1 so far');
+		wire.says('PAUSED at card 1 (1 sorted, 0 rejected so far): The Bluetooth connection to the phone was lost.');
+		await go(1);
+		expect(sorter.summary().perDrawer[4]).toBe(1);
+		expect(sorter.doubts).toEqual([]);
+	});
+
+	it('cross-test: a hint that names "resume counted" offers it; a lock-out keeps its words when the link ends', async () => {
+		const wire = new Wire();
+		const sorter = new SortRun(wire, { look: async () => seen(), plan });
+		await sorter.start();
+		wire.says('card ready 1');
+		await go(10);
+		wire.says('PAUSED at card 1 (0 sorted, 0 rejected so far): Stopped.');
+		expect(sorter.offerCounted).toBe(false);
+		wire.says("  Card 1 was leaving for slot 4 when the run stopped. If it has fallen into slot 4: 'resume counted'. If it is still on the platform: take it out");
+		await go(1);
+		expect(sorter.offerCounted).toBe(true);
+		await sorter.resume(true);
+		expect(sorter.offerCounted).toBe(false);
+		wire.says('LOCKED: wrong code three times, wait 30 s');
+		wire.onClose!('Bluetooth connection lost');
+		expect(sorter.message).toMatch(/^LOCKED: wrong code three times, wait 30 s\nBluetooth connection lost/);
 	});
 
 	it('H1: counts that cannot be squared are said, with the drawers', async () => {

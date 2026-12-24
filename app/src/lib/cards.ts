@@ -75,6 +75,47 @@ export function cardByPrint(set: string, number: string, total: string | null): 
 	return sizes && !sizes.has(total) ? undefined : byId.get(short);
 }
 
+/**
+ * The marks that can follow a card's number in the list: a letter "a" or "b" (alternate art) and
+ * a star (signature). Counted in cards.json: 131 + 18 numbers with "a", 9 with "b", 50 with "*".
+ */
+export const VARIANT_MARKS = ['a', 'b', '*'] as const;
+const bareNumber = (number: string) => number.replace(/[a-z]?\*?$/, (tail, at: number) => (at > 0 && /\d/.test(number[at - 1]) ? '' : tail));
+const twinKey = (card: Card) => {
+	const [set, number, total] = card.id.split('-');
+	return `${set}-${bareNumber(number)}-${total ?? ''}`;
+};
+let families: Map<string, Card[]> | null = null;
+
+/**
+ * The other printings whose code differs from this one's only by the mark after the number
+ * ("039" / "039a", "302" / "302*", "091a" / "091b"). They carry the same name on the card.
+ */
+export function twinCards(card: Card): Card[] {
+	if (!families) {
+		families = new Map();
+		for (const c of cards) {
+			const key = twinKey(c);
+			const list = families.get(key);
+			if (list) list.push(c);
+			else families.set(key, [c]);
+		}
+	}
+	return (families.get(twinKey(card)) ?? []).filter((c) => c !== card);
+}
+
+/** The marks of a card and its twins, "" for a printing without one; null if it has no twin. */
+export function familyMarks(card: Card): string[] | null {
+	const twins = twinCards(card);
+	return twins.length ? [card, ...twins].map(variantMark) : null;
+}
+
+/** The mark after this card's number, "" if it has none. */
+export function variantMark(card: Card): string {
+	const number = card.id.split('-')[1];
+	return number.slice(bareNumber(number).length);
+}
+
 // Digits the reader mixes up, both ways.
 const LOOKALIKE: Record<string, string> = { '0': '689', '1': '74', '2': '7', '3': '85', '4': '1', '5': '63', '6': '850', '7': '12', '8': '30695', '9': '80' };
 const lookalikes = new Map<string, Card[]>();

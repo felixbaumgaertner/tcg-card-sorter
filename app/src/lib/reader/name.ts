@@ -7,7 +7,7 @@
 // ("MARTIALPA"). So a line confirms a name when it is the beginning of the name or of one of its
 // words onwards; it speaks against a name when it is clearly the beginning of ANOTHER card's name.
 
-import { lookalikeCards, type Card } from '../cards';
+import { lookalikeCards, twinCards, variantMark, type Card } from '../cards';
 
 export type NameVerdict = 'confirmed' | 'contradicted' | 'unseen';
 
@@ -116,8 +116,41 @@ export const STRICT_CHAR = 0.9;
  */
 export function secondOpinion(card: Card, weakest: number, witness: NameWitness | null, rules: { strict: boolean }): string | null {
 	if (witness?.verdict === 'contradicted') return `the code says "${card.name}", but the card reads "${witness.line}" (${witness.other?.name})`;
-	if (!rules.strict || witness?.verdict === 'confirmed' || weakest >= STRICT_CHAR) return null;
-	const twins = lookalikeCards(card);
+	if (!rules.strict || weakest >= STRICT_CHAR) return null;
+	// A confirmed name speaks against the look-alikes with another name. Printings that differ only
+	// by the mark after the number carry the same name: they are judged by `twinOpinion`.
+	const family = new Set(twinCards(card));
+	const twins = lookalikeCards(card).filter((c) => (witness?.verdict === 'confirmed' ? !family.has(c) && nameWitness([witness.line ?? ''], c, [c]).verdict === 'confirmed' : true));
 	if (!twins.length) return null;
 	return `strict: ${twins[0].id.toUpperCase()} looks alike, and neither was every character certain (${weakest.toFixed(2)}) nor the name confirmed`;
+}
+
+/** What is known about a card whose code has a twin (same number, other mark after it). */
+export interface TwinFacts {
+	/** Every twin goes to the same drawer (and, in a full order, the same place) as the card. */
+	sameDrawer: boolean;
+	/**
+	 * What the place after the number showed (mark.ts), agreed by all looks; null: not looked at.
+	 * "present" / "absent" only count when they fit the card that was read.
+	 */
+	mark: 'present' | 'absent' | 'unknown' | null;
+	/** For the log: the measurement. */
+	note?: string;
+}
+
+/**
+ * The twin rule. The name is no witness between "039" and "039a", and the reader loses the small
+ * mark while being sure of every digit. So:
+ *  - twins that go to the same drawer: the card is taken and noted as "one of" them;
+ *  - twins that go to different drawers: taken only if the mark's place was positively seen to
+ *    hold a mark (card with mark) or to be empty (card without); otherwise refused.
+ */
+export function twinOpinion(card: Card, facts: TwinFacts): { refuse: string | null; oneOf: Card[] | null } {
+	const twins = twinCards(card);
+	if (!twins.length) return { refuse: null, oneOf: null };
+	const needs = variantMark(card) ? 'present' : 'absent';
+	if (facts.mark === needs) return { refuse: null, oneOf: null };
+	if (facts.sameDrawer) return { refuse: null, oneOf: [card, ...twins] };
+	const names = twins.map((c) => c.id.toUpperCase()).join(', ');
+	return { refuse: `twin: ${card.id.toUpperCase()} and ${names} carry the same name and go to different drawers, and the place after the number was not clear${facts.note ? ` (${facts.note})` : facts.mark === null ? ' (not looked at)' : ''}`, oneOf: null };
 }

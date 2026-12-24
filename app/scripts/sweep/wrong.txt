@@ -1,0 +1,150 @@
+13 cards named as another real card with Strict on or off (11 with Strict on, 13 with Strict off), out of 4235.
+By kind:
+  name read but too short to contradict: 0 wrong with Strict, 2 without
+  same-name twin: 11 wrong with Strict, 11 without
+
+#1 trial 135: unl-046-219 "Friendship" NAMED AS unl-045-219 "Forgotten Signpost"; WRONG with Strict: no (Strict rejected it); without Strict: YES
+  condition: combo: 10 px/mm blur 2 shift 2 jpeg 1 foilname 1; {"camTurn":1.34,"turn":180,"dx":0.71,"dy":-0.24,"angleDeg":0.15,"code":"UNL • 046/219","foilname":{"share":0.4,"alpha":0.9,"x":12.7,"w":7.9}}
+  look 1 (cut 0): "UNL·045/219" -> unl-045-219, line 0.956, weakest character 0.877, TAKEN as unl-045-219
+  look 2 (cut 1): "UNL-045/219" -> unl-045-219, line 0.893, weakest character 0.695, TAKEN as unl-045-219
+  name band: "SPELL", "Frien", "When you play this,deal 2to", "an enemy unit here." -> unseen
+  strict: strict: UNL-015-219 looks alike, and neither was every character certain (0.70) nor the name confirmed
+  kind: name read but too short to contradict
+  should have caught it: name check: "Frien" is the start of the true name "Friendship" but too short or too partial to speak against the named card (contradiction needs 6+ letters covering the other name's first words); a rule "a line that confirms a look-alike's name rejects" would catch it. Strict rejected it (wrong only with Strict off). [the pair is in the look-alike table; the names differ; name band verdict for the named card: unseen; the same lines for the true card: confirmed ("Frien"); weakest character of the deciding look 0.69 (Strict acts below 0.9); agreeing looks: line 0.89, character 0.69 (limits 0.8 / 0.3)]
+
+#2 trial 166: sfd-r02a "Calm Rune" NAMED AS sfd-r02 "Calm Rune"; WRONG with Strict: YES; without Strict: YES
+  condition: glare 3: 10 px/mm glare 3; {"camTurn":1.04,"turn":180,"dx":-0.01,"dy":0.12,"angleDeg":-0.11,"code":"SFD • R02a","glare":{"at":"a","x":9.33,"tilt":4.1,"alpha":0.95,"width":1.5}}
+  look 1 (cut 0): "SFD·R02" -> sfd-r02, line 0.938, weakest character 0.976, TAKEN as sfd-r02
+  look 2 (cut 1): "SFD·R02" -> sfd-r02, line 0.95, weakest character 0.968, TAKEN as sfd-r02
+  name band: "RUNE", "Calm Rune", "Ready a friendly unit.", "an enemy unit here." -> confirmed
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because the name was confirmed. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: confirmed; the same lines for the true card: confirmed ("RUNE"); weakest character of the deciding look 0.97 (Strict acts below 0.9); agreeing looks: line 0.94, character 0.97 (limits 0.8 / 0.3)]
+
+#3 trial 420: ogn-302*-298 "Darius Hand of Noxus Signature" NAMED AS ogn-302-298 "Darius Hand of Noxus Overnumbered"; WRONG with Strict: YES; without Strict: YES
+  condition: jpeg 3: 10 px/mm jpeg 3; {"camTurn":-1.21,"turn":0,"dx":-0.04,"dy":-0.06,"angleDeg":-0.14,"code":"OGN • 302*/298"}
+  look 1 (cut 0): "OGN·302/298" -> ogn-302-298, line 0.921, weakest character 0.979, TAKEN as ogn-302-298
+  look 2 (cut 1): "OGN·302/298" -> ogn-302-298, line 0.938, weakest character 0.925, TAKEN as ogn-302-298
+  name band: "LEGEND", "Darius Hand of Noxus", "When you play this,deal 2to", "Readya friendly unit." -> confirmed
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because the name was confirmed. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: confirmed; the same lines for the true card: confirmed ("Darius Hand of Noxus"); weakest character of the deciding look 0.93 (Strict acts below 0.9); agreeing looks: line 0.92, character 0.93 (limits 0.8 / 0.3)]
+
+#4 trial 444: unl-179a-219 "Rift Herald Alternate Art" NAMED AS unl-179-219 "Rift Herald"; WRONG with Strict: YES; without Strict: YES
+  condition: blur 2: 10 px/mm blur 2; {"camTurn":0.71,"turn":180,"dx":0.15,"dy":-0.21,"angleDeg":0.06,"code":"UNL • 179a/219"}
+  look 1 (cut 0): "UNL·179a/219" -> unl-179a-219, line 0.904, weakest character 0.288, refused: too unsure (0.90, 0.29)
+  look 2 (cut 1): "UNL·179/219" -> unl-179-219, line 0.962, weakest character 0.994, TAKEN as unl-179-219
+  look 3 (cut 0): "UNL·179/219" -> unl-179-219, line 0.964, weakest character 0.988, TAKEN as unl-179-219
+  name band: "UNIT", "RiftHerald", "Whenyou play this,deal2to", "Draw 1, then discard 1." -> confirmed
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because the name was confirmed. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: confirmed; the same lines for the true card: confirmed ("RiftHerald"); weakest character of the deciding look 0.99 (Strict acts below 0.9); agreeing looks: line 0.96, character 0.99 (limits 0.8 / 0.3)]
+
+#5 trial 568: sfd-058a-221 "Ornn Blacksmith Alternate Art" NAMED AS sfd-058-221 "Ornn Blacksmith"; WRONG with Strict: YES; without Strict: YES
+  condition: blur 2: 10 px/mm blur 2; {"camTurn":0.33,"turn":180,"dx":-0.18,"dy":-0.23,"angleDeg":0.08,"code":"SFD • 058a/221"}
+  look 1 (cut 0): "SFD-058/221" -> sfd-058-221, line 0.975, weakest character 0.958, TAKEN as sfd-058-221
+  look 2 (cut 1): "SFD-058N/221" -> -, line 0, weakest character 0
+  look 3 (cut 0): "SFD-058/221" -> sfd-058-221, line 0.953, weakest character 0.959, TAKEN as sfd-058-221
+  look 4 (cut 1): "SFD-058/221" -> sfd-058-221, line 0.944, weakest character 0.938, TAKEN as sfd-058-221
+  name band: "UNIT", "OrnnBlacksmith", "Whenyou play this,deal2to", "Give a unit +2 this turn." -> confirmed
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because the name was confirmed. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: confirmed; the same lines for the true card: confirmed ("OrnnBlacksmith"); weakest character of the deciding look 0.94 (Strict acts below 0.9); agreeing looks: line 0.94, character 0.94 (limits 0.8 / 0.3)]
+
+#6 trial 816: unl-030a-219 "Vi Hotheaded Alternate Art" NAMED AS unl-030-219 "Vi Hotheaded"; WRONG with Strict: YES; without Strict: YES
+  condition: blur 2: 10 px/mm blur 2; {"camTurn":1.48,"turn":180,"dx":0.21,"dy":-0.11,"angleDeg":0.19,"code":"UNL • 030a/219"}
+  look 1 (cut 0): "UNL·030/219" -> unl-030-219, line 0.916, weakest character 0.968, TAKEN as unl-030-219
+  look 2 (cut 1): "UNL·030/219" -> unl-030-219, line 0.952, weakest character 0.988, TAKEN as unl-030-219
+  name band: "UNIT", "ViHotheaded", "Readya friendly unit.", "Whenyouplaythis,deal2o" -> confirmed
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because the name was confirmed. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: confirmed; the same lines for the true card: confirmed ("ViHotheaded"); weakest character of the deciding look 0.99 (Strict acts below 0.9); agreeing looks: line 0.92, character 0.97 (limits 0.8 / 0.3)]
+
+#7 trial 1994: sfd-143a-221 "Sivir Mercenary Alternate Art" NAMED AS sfd-143-221 "Sivir Mercenary"; WRONG with Strict: YES; without Strict: YES
+  condition: blur 2: 10 px/mm blur 2; {"camTurn":0.71,"turn":180,"dx":-0.23,"dy":-0.11,"angleDeg":-0.02,"code":"SFD • 143a/221"}
+  look 1 (cut 0): "SFD·143/221" -> sfd-143-221, line 0.942, weakest character 0.971, TAKEN as sfd-143-221
+  look 2 (cut 1): "SFD·143a/221" -> sfd-143a-221, line 0.887, weakest character 0.335, TAKEN as sfd-143a-221
+  look 3 (cut 0): "SFD-143/221" -> sfd-143-221, line 0.944, weakest character 0.979, TAKEN as sfd-143-221
+  look 4 (cut 1): "SFD-143/221" -> sfd-143-221, line 0.925, weakest character 0.965, TAKEN as sfd-143-221
+  name band: "UNIT", "SivirMercenary", "You maypay1 torecallit.", "an enemy unit here." -> confirmed
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because the name was confirmed. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: confirmed; the same lines for the true card: confirmed ("SivirMercenary"); weakest character of the deciding look 0.96 (Strict acts below 0.9); agreeing looks: line 0.93, character 0.96 (limits 0.8 / 0.3)]
+
+#8 trial 2035: ogn-169-298 "Gust" NAMED AS ogn-119-298 "Ahri Inquisitive"; WRONG with Strict: no (Strict rejected it); without Strict: YES
+  condition: combo: 10 px/mm motion 2 cover 3; {"camTurn":1.08,"turn":180,"dx":0.13,"dy":0.12,"angleDeg":-0.1,"code":"OGN • 169/298","cover":{"at":"6","index":7,"side":"right","share":0.7},"motionDeg":130}
+  look 1 (cut 0): "OGN·119/298" -> ogn-119-298, line 0.918, weakest character 0.414, TAKEN as ogn-119-298
+  look 2 (cut 1): "OGN·119/298" -> ogn-119-298, line 0.912, weakest character 0.389, TAKEN as ogn-119-298
+  name band: "SPELL", "Gust", "Ready a friendly unit,", "an enemy unit here," -> unseen
+  strict: strict: OGN-179-298 looks alike, and neither was every character certain (0.39) nor the name confirmed
+  kind: name read but too short to contradict
+  should have caught it: name check: "Gust" is the start of the true name "Gust" but too short or too partial to speak against the named card (contradiction needs 6+ letters covering the other name's first words); a rule "a line that confirms a look-alike's name rejects" would catch it. Strict rejected it (wrong only with Strict off). [the pair is NOT in the look-alike table; the names differ; name band verdict for the named card: unseen; the same lines for the true card: confirmed ("Gust"); weakest character of the deciding look 0.39 (Strict acts below 0.9); agreeing looks: line 0.91, character 0.39 (limits 0.8 / 0.3)]
+
+#9 trial 2569: sfd-239*-221 "Soraka Wanderer Signature" NAMED AS sfd-239-221 "Soraka Wanderer Overnumbered"; WRONG with Strict: YES; without Strict: YES
+  condition: combo: 10 px/mm contrast 1 jpeg 2 foilname 3; {"camTurn":1.09,"turn":0,"dx":0.07,"dy":-0.2,"angleDeg":-0.2,"code":"SFD • 239*/221","foilname":{"share":1.1,"alpha":1,"x":2.3,"w":32.7},"contrast":{"factor":0.6,"offset":20}}
+  look 1 (cut 0): "SFD·239*/221" -> sfd-239*-221, line 0.907, weakest character 0.99, TAKEN as sfd-239*-221
+  look 2 (cut 1): "SFD·239/221" -> sfd-239-221, line 0.928, weakest character 0.986, TAKEN as sfd-239-221
+  look 3 (cut 0): "SFD·239*221" -> -, line 0, weakest character 0
+  look 4 (cut 1): "SFD·239*/221" -> sfd-239*-221, line 0.907, weakest character 0.983, TAKEN as sfd-239*-221
+  look 5 (cut 0): "SFD·239/221" -> sfd-239-221, line 0.929, weakest character 0.972, TAKEN as sfd-239-221
+  look 6 (cut 1): "SFD·239/221" -> sfd-239-221, line 0.945, weakest character 0.993, TAKEN as sfd-239-221
+  name band: "UNIT", "Give a unit +2 this turn.", "Ready a friendly unit." -> unseen
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because every character was read with at least 0.9. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: unseen; the same lines for the true card: unseen; weakest character of the deciding look 0.99 (Strict acts below 0.9); agreeing looks: line 0.93, character 0.97 (limits 0.8 / 0.3)]
+
+#10 trial 3048: rad-109a "Evelynn, In Control" NAMED AS rad-109 "Evelynn, In Control"; WRONG with Strict: YES; without Strict: YES
+  condition: blur 2: 10 px/mm blur 2; {"camTurn":0.8,"turn":180,"dx":0.13,"dy":0.1,"angleDeg":-0.17,"code":"RAD • 109a/167 • EN"}
+  look 1 (cut 0): "RAD·109N/167·EN" -> -, line 0, weakest character 0
+  look 2 (cut 1): "RAD·109/167·EN" -> rad-109-167, line 0.906, weakest character 0.981, TAKEN as rad-109
+  look 3 (cut 0): "RAD·109/167·EN" -> rad-109-167, line 0.911, weakest character 0.982, TAKEN as rad-109
+  name band: "UNIT", "Evelynn", "IN CONTROL", "You maypay1 torecallit.", "Give a unit+2 this tun." -> confirmed
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because the name was confirmed. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: confirmed; the same lines for the true card: confirmed ("Evelynn"); weakest character of the deciding look 0.98 (Strict acts below 0.9); agreeing looks: line 0.91, character 0.98 (limits 0.8 / 0.3)]
+
+#11 trial 3420: unl-030a-219 "Vi Hotheaded Alternate Art" NAMED AS unl-030-219 "Vi Hotheaded"; WRONG with Strict: YES; without Strict: YES
+  condition: blur 2: 10 px/mm blur 2; {"camTurn":1.29,"turn":0,"dx":-0.05,"dy":0.19,"angleDeg":-0.08,"code":"UNL • 030a/219"}
+  look 1 (cut 0): "UNL·030/219" -> unl-030-219, line 0.952, weakest character 0.991, TAKEN as unl-030-219
+  look 2 (cut 1): "UNL·030a/219" -> unl-030a-219, line 0.892, weakest character 0.2, refused: too unsure (0.89, 0.20)
+  look 3 (cut 0): "UNL·030/219" -> unl-030-219, line 0.951, weakest character 0.966, TAKEN as unl-030-219
+  look 4 (cut 1): "UNL·030/219" -> unl-030-219, line 0.947, weakest character 0.99, TAKEN as unl-030-219
+  name band: "UNIT", "ViHotheaded", "Givea unit +2 this tun.", "Draw 1, then discard 1." -> confirmed
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because the name was confirmed. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: confirmed; the same lines for the true card: confirmed ("ViHotheaded"); weakest character of the deciding look 0.99 (Strict acts below 0.9); agreeing looks: line 0.95, character 0.97 (limits 0.8 / 0.3)]
+
+#12 trial 4171: rad-174* "Seraphine, Starry-Eyed Songstress" NAMED AS rad-174 "Seraphine, Starry-Eyed Songstress"; WRONG with Strict: YES; without Strict: YES
+  condition: combo: 10 px/mm rot 3 shift 1 contrast 1 jpeg 3; {"camTurn":1.24,"turn":180,"dx":-0.23,"dy":-0.32,"angleDeg":-1.87,"code":"RAD • 174*/167 • EN","contrast":{"factor":0.6,"offset":20}}
+  look 1 (cut 0): "RAD·1747167-EN" -> rad-174-167, line 0.901, weakest character 0.311, TAKEN as rad-174
+  look 2 (cut 1): "RAD·17A7167EN" -> -, line 0, weakest character 0
+  look 3 (cut 0): "RAD·174/167-EN" -> rad-174-167, line 0.896, weakest character 0.819, TAKEN as rad-174
+  look 4 (cut 1): "RAD-174V167·EN" -> -, line 0, weakest character 0
+  look 5 (cut 0): "RAD-174/167EN" -> rad-174-167, line 0.895, weakest character 0.825, TAKEN as rad-174
+  look 6 (cut 1): "RAD174/167EN" -> rad-174-167, line 0.932, weakest character 0.949, TAKEN as rad-174
+  name band: "LEGEND", "Seraphine", "STARRY-EYED SONGSTRESS", "Ready a friendly unit", "When you play this,deal 2to" -> confirmed
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because the name was confirmed. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: confirmed; the same lines for the true card: confirmed ("Seraphine"); weakest character of the deciding look 0.95 (Strict acts below 0.9); agreeing looks: line 0.90, character 0.31 (limits 0.8 / 0.3)]
+
+#13 trial 4226: ogn-039a-298 "KaiSa Survivor Alternate Art" NAMED AS ogn-039-298 "KaiSa Survivor"; WRONG with Strict: YES; without Strict: YES
+  condition: blur 2: 10 px/mm blur 2; {"camTurn":-0.16,"turn":0,"dx":0.22,"dy":-0.25,"angleDeg":0.11,"code":"OGN • 039a/298"}
+  look 1 (cut 0): "OGN-039/298" -> ogn-039-298, line 0.937, weakest character 0.983, TAKEN as ogn-039-298
+  look 2 (cut 1): "OGN·039/298" -> ogn-039-298, line 0.942, weakest character 0.991, TAKEN as ogn-039-298
+  name band: "UNIT", "KaiSaSurvivor", "Youmay pay1 to recall it.", "Ready a friendlyunit." -> confirmed
+  strict: passed
+  kind: same-name twin
+  should have caught it: the name check cannot tell same-name twins apart and confirms the named card, which switches Strict off; only a rule "a same-name look-alike needs every character certain" (or an art / variant-mark check) would catch it, and here even that fails: every character was read with at least 0.9. Strict did not act because the name was confirmed. [the pair is in the look-alike table; both have the same printed name; name band verdict for the named card: confirmed; the same lines for the true card: confirmed ("KaiSaSurvivor"); weakest character of the deciding look 0.99 (Strict acts below 0.9); agreeing looks: line 0.94, character 0.98 (limits 0.8 / 0.3)]
+
+--- caught misreads (two looks agreed on a wrong card, then name or Strict rejected it) ---
+trial 50: ogn-148-298 agreed as ogn-143-298 under cover 1: 10 px/mm cover 1; looks "OGN·143/298" 0.974/0.881, "OGN·143/298" 0.978/0.932; name contradicted "Anivia Primal"; strict: the code says "Pirates Haven", but the card reads "Anivia Primal" (Anivia Primal)
+trial 545: ogn-003-298 agreed as ogn-008-298 under combo: 12 px/mm glare 2 jpeg 2; looks "OGN·003/298" 0.975/0.865, "OGN·008/298" 0.935/0.841, "OGN·008/298" 0.973/0.935; name contradicted "Chemtech Enforcer"; strict: the code says "Get Excited", but the card reads "Chemtech Enforcer" (Chemtech Enforcer)
+trial 1151: unl-232-219 agreed as unl-212-219 under combo: 6 px/mm glare 2 cover 3; looks "UNL·212/219" 0.911/0.472, "UNL·212/219" 0.93/0.809; name contradicted "VexGloomist"; strict: the code says "Frozen Fortress", but the card reads "VexGloomist" (Vex Gloomist)
+trial 1263: sfd-067-221 agreed as sfd-057-221 under combo: 10 px/mm blur 2 shift 3 contrast 2; looks "SFD-0571221" 0.887/0.578, "SFD-0571221" 0.933/0.789; name contradicted "Frostcoat Cub"; strict: the code says "Irelia Fervent", but the card reads "Frostcoat Cub" (Frostcoat Cub)
+trial 1995: unl-066-219 agreed as unl-036-219 under combo: 10 px/mm shift 3 cover 2; looks "UNL·06/219" 0/0, "UNL·036/219" 0.95/0.642, "UNL·036/219" 0.936/0.499; name contradicted "Moonlight Affliction"; strict: the code says "Mutated Mouser", but the card reads "Moonlight Affliction" (Moonlight Affliction)
+trial 2151: ogn-095-298 agreed as ogn-075-298 under combo: 8 px/mm blur 2 cover 1; looks "OGN-075/298" 0.899/0.608, "OGN-015/298" 0.918/0.479, "OGN-075/298" 0.864/0.496, "OGN-075298" 0/0, "OGN-075/298" 0.905/0.774, "OGN-075/298" 0.932/0.767; name contradicted "Stupefy"; strict: the code says "Tasty Faefolk", but the card reads "Stupefy" (Stupefy)
+trial 2780: ogn-118-298 agreed as ogn-110-298 under cover 2: 10 px/mm cover 2; looks "OGN·110/298" 0.967/0.864, "OGN·110/298" 0.964/0.804; name contradicted "WraithofEchoes"; strict: the code says "Ekko Recurrent", but the card reads "WraithofEchoes" (Wraith of Echoes)
+trial 3090: ogn-188-298 agreed as ogn-138-298 under cover 2: 10 px/mm cover 2; looks "OGN·138/298" 0.986/0.994, "OGN·138/298" 0.981/0.981; name contradicted "Zaunite Bouncer"; strict: the code says "Catalyst of Aeons", but the card reads "Zaunite Bouncer" (Zaunite Bouncer)
+trial 3543: ogn-046-298 agreed as ogn-043-298 under combo: 10 px/mm motion 2 rot 1 shift 2 cover 2; looks "OGN·043/298" 0.911/0.493, "OGN·043/298" 0.928/0.588; name contradicted "En Garde"; strict: the code says "Charm", but the card reads "En Garde" (En Garde)
+trial 3971: sfd-212-221 agreed as sfd-211-221 under combo: 12 px/mm contrast 2 glare 2 cover 3; looks "SFD·211/221" 0.955/0.856, "SFD·211/221" 0.972/0.985; name contradicted "Minefield"; strict: the code says "Marai Spire", but the card reads "Minefield" (Minefield)
+trial 4206: sfd-234-221 agreed as sfd-231-221 under cover 2: 10 px/mm cover 2; looks "SFD·231/221" 0.933/0.781, "SFD·231/221" 0.962/0.823; name contradicted "Seal ofDiscord"; strict: the code says "Seal of Strength Overnumbered", but the card reads "Seal ofDiscord" (Seal of Discord)

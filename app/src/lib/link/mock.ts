@@ -34,6 +34,8 @@ export interface MockFaults {
 	movedTilt: number;
 	/** Chance, after a time-window pause, that the counted card slid back onto the platform. */
 	slidBack: number;
+	/** After a stop just after the card left, the card comes back onto the platform (not counted). */
+	cameBack: number;
 	/** Chance per ordinary line that Bluetooth loses it. */
 	lostLine: number;
 }
@@ -69,11 +71,17 @@ export interface MockOptions {
 	lateMs: number;
 	/** The asked-for `count` command and `card undone` line exist. */
 	hasCount: boolean;
+	/** The board's `cap_a` (drawers 1-4, 6-9), `cap_b` (5, 10) and `cap_margin`: a drawer is full at cap - margin; cap 0 = no limit. */
+	capA: number;
+	capB: number;
+	capMargin: number;
+	/** Lines carry the run's number ("| run 4711"), as the newer firmware does. */
+	runIds: boolean;
 	faults: MockFaults;
 	seed: number;
 }
 
-export const noFaults: MockFaults = { notFlat: 0, jam: 0, stuck: 0, odd: 0, stillSeen: 0, movedAsk: 0, movedTilt: 0, slidBack: 0, lostLine: 0 };
+export const noFaults: MockFaults = { notFlat: 0, jam: 0, stuck: 0, odd: 0, stillSeen: 0, movedAsk: 0, movedTilt: 0, slidBack: 0, cameBack: 0, lostLine: 0 };
 export const defaultMock: MockOptions = {
 	feedMs: 700,
 	cycleMs: 1200,
@@ -89,7 +97,11 @@ export const defaultMock: MockOptions = {
 	rollMs: 0,
 	usb: false,
 	lateMs: 0,
-	hasCount: false,
+	hasCount: true,
+	capA: 100,
+	capB: 50,
+	capMargin: 2,
+	runIds: true,
 	faults: noFaults,
 	seed: 1
 };
@@ -102,7 +114,7 @@ const HOME_NEEDED = "home needed: the servos have not been set level since power
 const MOVING = 'The servos are still moving. Wait a moment.';
 const ON_PLATFORM = "A card lies on the platform, so no new card is fed. Take it off, put it back on the stack, then 'resume'.";
 /** The lines Bluetooth sends first (firmware ble_logic.h). */
-const PROTOCOL = ['card ready', 'card done', 'card undone', 'PAUSED', 'CHECK drawer', 'Run finished', 'to: card', 'paired', 'LOCKED', 'pair: wrong', 'count:'];
+const PROTOCOL = ['card ready', 'card done', 'card undone', 'PAUSED', 'CHECK drawer', 'DRAWER FULL', 'RESTARTED', 'Run finished', 'to: card', 'paired', 'LOCKED', 'pair: wrong', 'count:'];
 
 export class MockMachine implements MachineLink {
 	readonly name = 'Pretend machine';
@@ -142,7 +154,82 @@ export class MockMachine implements MachineLink {
 	private perSlotRun = new Array<number>(11).fill(0);
 	private perSlotEver = new Array<number>(11).fill(0);
 	private lastDone = { card: 0, slot: 0 };
+	/** Cards in each drawer since `emptied` (index 1..10); forgotten at power-off. */
+	fill = new Array<number>(11).fill(0);
+	private runId = 1000;
+	private get run(): string {
+		return this.options.runIds ? ` | run ${this.runId}` : '';
+	}
+	private fullAt(slot: number): number {
+		const cap = slot === 5 || slot === 10 ? this.options.capB : this.options.capA;
+		return cap <= 0 ? 0 : Math.max(1, cap - this.options.capMargin);
+	}
+	private drawerFull(slot: number): boolean {
+		const f = this.fullAt(slot);
+		return f > 0 && this.fill[slot] >= f;
+	}
+	private drawersLine(): string {
+		const all = Array.from({ length: 10 }, (_, i) => i + 1);
+		return `drawers: ${all.map((d) => this.fill[d]).join(' ')} | full at ${all.map((d) => this.fullAt(d)).join(' ')}`;
+	}
+	/** The board's own target is full: no tilt, a pause. */
+	private ownFull(slot: number) {
+		this.say(`DRAWER FULL ${slot}: ${this.fill[slot]} cards, full at ${this.fullAt(slot)}.`);
+		this.pauseSelf(`Drawer ${slot} is full. Empty it and type 'emptied ${slot}'. Take the card off the platform, back on the stack, then 'resume'.`);
+	}
 	private waitingSlot = false;
+	/** Cards dropped by `slot <s>` (in no run's count). */
+	byHand: { slot: number; physical: number }[] = [];
+	/** After a restart with a card in work: said again in front of every `count:` and `status` until the next run starts. */
+	private restartNote: { card: number; slot: number; leaving: boolean } | null = null;
+	/** Cards that fell at a restart: in a drawer, in nobody's count. */
+	lostAtRestart: { card: number; slot: number; physical: number }[] = [];
+	private sayRestart() {
+		const r = this.restartNote;
+		if (!r) return;
+		this.say(
+			r.leaving
+				? `RESTARTED at card ${r.card} slot ${r.slot} (leaving): the board restarted while this card was leaving. It is NOT counted: look into drawer ${r.slot} and under the gate.${this.run}`
+				: `RESTARTED at card ${r.card} slot ${r.slot} (tilted): the board restarted with this card on the tilted platform. It is NOT counted: it lies there or slid into slot ${r.slot} or a flatter one.${this.run}`
+		);
+	}
+	/**
+	 * The test's hand: the board's program restarts (watchdog, crash, dip of the supply). No run is
+	 * going on afterwards, but `count` still answers for the run that was, under its number; card
+	 * numbers and drawer counts go on (the board keeps them over a restart, not over a power-off:
+	 * that is `reset()`). A card that was in the tilt: `fell` says whether it dropped into its drawer
+	 * (nobody counts it) or stays on the platform. The connection is gone, as with the real board.
+	 */
+	restart(fell = true): void {
+		if (this.timer) clearTimeout(this.timer);
+		if (this.settleTimer) clearTimeout(this.settleTimer);
+		this.timer = this.settleTimer = null;
+		const inWork = (this.state === 'MOVE' || (this.state === 'PAUSED' && this.stuckPause)) && this.target >= 1;
+		this.restartNote = null;
+		if (inWork) {
+			// The gate was open when the card had gone or hung at the open gate.
+			const leaving = this.platform === null || this.stuckPause || this.gone !== null;
+			this.restartNote = { card: this.no, slot: this.target, leaving };
+			if (this.platform !== null && fell) {
+				this.drawers[this.target].push(this.platform);
+				this.lostAtRestart.push({ card: this.no, slot: this.target, physical: this.platform });
+				this.platform = null;
+			}
+		}
+		this.state = 'IDLE';
+		this.total = 0;
+		this.sorted = this.rejected = this.flagged = this.pauses = 0;
+		this.waitingSlot = this.stuckPause = this.oddPause = this.onItsWay = this.backCheck = this.noTo = false;
+		this.gone = null;
+		this.settle = null;
+		this.pausePending = null;
+		this.homed = false;
+		// (the line printed at start-up goes to the cable only: no phone is connected then)
+		if (this.isOpen) {
+			this.isOpen = false;
+			this.onClose?.('Bluetooth connection lost');
+		}
+	}
 	private target = 0;
 	private wrongCodes = 0;
 	private lockUntil = 0;
@@ -155,8 +242,16 @@ export class MockMachine implements MachineLink {
 	private homingUntil = 0;
 	/** The pause came from a card that did not leave the tilted platform. */
 	private stuckPause = false;
+	/** The question "taken out or fallen?" was put at this pause already. */
+	private askedGone = false;
+	private settle: { card: number; slot: number; byBoard: boolean; odd: boolean } | null = null;
+	private settleTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The pause came from the time-window check: the card is counted, and may slide back. */
 	private oddPause = false;
+	/** The card in work has left the platform and is not counted yet (the last third of the drop). */
+	private gone: { card: number; slot: number; byBoard: boolean; odd: boolean } | null = null;
+	/** The card counted at this pause may show up on the platform again; `resume` then takes the count back. */
+	private backCheck = false;
 	/** A stop or a lost link hit while a card was being fed. */
 	private onItsWay = false;
 	/** `pause` came, or the phone is gone: pause as soon as the card in work is finished. */
@@ -241,15 +336,19 @@ export class MockMachine implements MachineLink {
 		else if (this.busy) this.pausePending = LOST;
 	}
 
-	/** The board resets (a brown-out when a servo starts): everything is as after power-on. */
+	/** The board is switched off and on: everything is as after power-on (numbers begin anew, nothing is remembered). A restart of the program is `restart()`. */
 	reset(): void {
 		this.clear();
+		if (this.settleTimer) clearTimeout(this.settleTimer);
+		this.settleTimer = null;
+		this.settle = null;
 		this.state = 'IDLE';
 		this.serial = this.no = this.idx = this.total = 0;
 		this.sorted = this.rejected = this.flagged = this.pauses = 0;
 		this.perSlotRun.fill(0);
 		this.perSlotEver.fill(0);
 		this.lastDone = { card: 0, slot: 0 };
+		this.fill.fill(0);
 		this.homed = false;
 		this.waitingSlot = this.noTo = this.stuckPause = this.oddPause = this.onItsWay = false;
 		this.pausePending = null;
@@ -317,14 +416,41 @@ export class MockMachine implements MachineLink {
 			case 's':
 				return this.stop();
 			case 'status':
+				this.sayRestart();
 				this.say(
 					this.total > 0
-						? `sorter: ${this.state.toLowerCase()}, card number ${this.no}, ${this.idx} of ${this.total} done, ${this.sorted} sorted, ${this.rejected} rejected, ${this.flagged} flagged, ${this.pauses} pause${this.pauses === 1 ? '' : 's'}`
-						: `sorter: ${this.state.toLowerCase()}, card number ${this.no}, ${this.sorted} sorted, ${this.rejected} rejected, ${this.flagged} flagged, ${this.pauses} pause${this.pauses === 1 ? '' : 's'}`
+						? `sorter: ${this.state.toLowerCase()}, card number ${this.no}, ${this.idx} of ${this.total} done, ${this.sorted} sorted, ${this.rejected} rejected, ${this.flagged} flagged, ${this.pauses} pause${this.pauses === 1 ? '' : 's'}${this.options.runIds ? `, run ${this.runId}` : ''}`
+						: `sorter: ${this.state.toLowerCase()}, card number ${this.no}, ${this.sorted} sorted, ${this.rejected} rejected, ${this.flagged} flagged, ${this.pauses} pause${this.pauses === 1 ? '' : 's'}${this.options.runIds ? `, run ${this.runId}` : ''}`
 				);
+				this.say(this.drawersLine());
 				return this.say(`cards per slot since power-on: ${this.perSlotEver.slice(1, 6).join(' ')} | ${this.perSlotEver.slice(6).join(' ')}`);
+			case 'slot': {
+				// Typed at the board's console: one drop, in no run's count; the drawer's counter counts it.
+				const to = parseInt(args[0] ?? '', 10);
+				if (this.busy || this.state === 'PAUSED') return running();
+				if (!(to >= 1 && to <= 10)) return this.say('Slots are numbered 1 to 10.');
+				if (this.drawerFull(to)) return this.say(`DRAWER FULL ${to}: ${this.fill[to]} cards, full at ${this.fullAt(to)}. Not dropped. Empty drawer ${to}, type 'emptied ${to}', then 'slot ${to}' again (or another slot).`);
+				this.say(`Drop into slot ${to}.`);
+				if (this.platform === null) return this.say(`Drop into slot ${to} done.`);
+				this.drawers[to].push(this.platform);
+				this.byHand.push({ slot: to, physical: this.platform });
+				this.platform = null;
+				this.fill[to]++;
+				return this.say(`Drop into slot ${to} done: drawer ${to} holds ${this.fill[to]} cards now (the card is in no run's count).`);
+			}
+			case 'emptied':
+			case 'drawer':
+			case 'drawers': {
+				if (word === 'drawers' || (word === 'drawer' && !args.length)) return this.say(this.drawersLine());
+				const slot = args[0] === 'all' ? 0 : parseInt(args[0] ?? '', 10) >= 1 ? parseInt(args[0], 10) : -1;
+				const n = word === 'emptied' ? 0 : parseInt(args[1] ?? '', 10);
+				if ((word === 'emptied' && args.length !== 1) || (word === 'drawer' && args.length !== 2) || slot < 0 || slot > 10 || !(n >= 0 && n <= 250)) return this.say('Use: emptied <slot 1-10 | all>   or   drawer <slot> <cards in it now, 0-250>');
+				for (let d = 1; d <= 10; d++) if (slot === 0 || slot === d) this.fill[d] = n;
+				return this.say(slot === 0 ? `drawer all: ${n} cards each now.` : `drawer ${slot}: ${n} cards now.`);
+			}
 			case 'count':
-				if (this.options.hasCount) return this.say(`count: ${this.idx} done, last card ${this.lastDone.card} slot ${this.lastDone.slot}, slots ${this.perSlotRun.slice(1).join(' ')}`);
+				this.sayRestart();
+				if (this.options.hasCount) return this.say(`count: ${this.idx} done, last card ${this.lastDone.card} slot ${this.lastDone.slot}, slots ${this.perSlotRun.slice(1).join(' ')}${this.options.runIds ? `, run ${this.runId}` : ''}`);
 				return this.say(`Unknown command '${word}'. Type 'help'.`);
 			default:
 				return this.say(`Unknown command '${word}'. Type 'help'.`);
@@ -401,10 +527,11 @@ export class MockMachine implements MachineLink {
 		this.clear();
 		this.pausePending = null;
 		this.stuckPause = kind === 'stuck';
+		this.askedGone = false;
 		this.oddPause = kind === 'odd';
 		this.state = 'PAUSED';
 		this.pauses++;
-		this.say(`PAUSED at card ${this.no} (${this.sorted} sorted, ${this.rejected} rejected so far): ${why}`);
+		this.say(`PAUSED at card ${this.no} (${this.sorted} sorted, ${this.rejected} rejected so far): ${why}${this.run}`);
 	}
 
 	/** A pause from outside (stop, pause, lost link). */
@@ -422,13 +549,17 @@ export class MockMachine implements MachineLink {
 
 	private startAsk(n: number) {
 		if (this.state === 'PAUSED') this.say('The paused run is dropped.');
-		this.say(n > 0 ? `Sorting ${n} card${n === 1 ? '' : 's'}; each waits for 'to <slot>'.` : "Sorting until stopped; each card waits for 'to <slot>'.");
+		// A new run: a new number, never the one before.
+		this.restartNote = null;
+		this.runId = 1000 + ((this.runId - 1000 + 1 + Math.floor(this.rnd % 97)) % 9000);
+		this.say((n > 0 ? `Sorting ${n} card${n === 1 ? '' : 's'}; each waits for 'to <slot>'.` : "Sorting until stopped; each card waits for 'to <slot>'.") + this.run);
 		this.total = n;
 		this.idx = 0;
 		this.sorted = this.rejected = this.flagged = this.pauses = 0;
 		this.perSlotRun.fill(0);
 		this.lastDone = { card: 0, slot: 0 };
-		this.waitingSlot = this.stuckPause = this.oddPause = this.onItsWay = false;
+		this.waitingSlot = this.stuckPause = this.oddPause = this.onItsWay = this.backCheck = false;
+		this.gone = null;
 		this.beginCard(true);
 	}
 
@@ -449,6 +580,7 @@ export class MockMachine implements MachineLink {
 			if (this.chance(this.options.faults.notFlat)) {
 				const { rejectSlot } = this.options;
 				if (rejectSlot >= 1 && rejectSlot <= 10) {
+					if (this.drawerFull(rejectSlot)) return this.ownFull(rejectSlot);
 					this.say(`card ${this.no} does not lie flat (left corner sees a card, right corner empty): rejected into slot ${rejectSlot}`);
 					this.target = rejectSlot;
 					return this.move(true);
@@ -462,13 +594,15 @@ export class MockMachine implements MachineLink {
 	/** A card lies flat and waits for its slot. */
 	private announce() {
 		this.state = 'ASK';
-		this.say(`card ready ${this.no}`);
 		if (this.pausePending) {
-			// The card in work has arrived: now the pause that was asked for (or the lost link).
+			// The card in work has arrived: now the pause that was asked for (or the lost link). It is
+			// NOT announced: the phone waits for PAUSED and would take a `card ready` for a run gone wild.
+			// `resume` announces it.
 			const why = this.pausePending;
-			this.noTo = why === ON_REQUEST;
+			this.noTo = true;
 			return this.pause(why);
 		}
+		this.say(`card ready ${this.no}`);
 		const waitMs = this.options.askToMs > 0 ? this.options.askToMs : 300_000;
 		if (this.chance(this.options.faults.movedAsk)) {
 			return this.after(Math.min(5, waitMs / 2), () => this.cardMoved());
@@ -483,6 +617,7 @@ export class MockMachine implements MachineLink {
 	private cardMoved() {
 		const { rejectSlot } = this.options;
 		if (rejectSlot >= 1 && rejectSlot <= 10) {
+			if (this.drawerFull(rejectSlot)) return this.ownFull(rejectSlot);
 			this.say(`card ${this.no} moved on the platform before the gate opened: rejected into slot ${rejectSlot}`);
 			this.target = rejectSlot;
 			return this.move(true);
@@ -504,6 +639,8 @@ export class MockMachine implements MachineLink {
 		if (slot < 1 || slot > 10) return refuse('Slots are numbered 1 to 10 (1-5 L side, 6-10 R side).');
 		if (this.platform === null) return refuse("The card no longer lies flat on the platform. Take it off, then 'resume'.");
 		if (this.options.needHome && !this.homed) return refuse(HOME_NEEDED);
+		// The card stays where it lies and goes on waiting: another slot may be named, or the drawer emptied.
+		if (this.drawerFull(slot)) return refuse(`DRAWER FULL ${slot}: ${this.fill[slot]} cards, full at ${this.fullAt(slot)}. Card ${this.no} still waits. Empty drawer ${slot}, send 'emptied ${slot}', then 'to ${slot} ${this.no}' again.`);
 		this.answered.push({ card: this.no, slot, physical: this.platform, afterTimeout: this.state === 'PAUSED' });
 		this.waitingSlot = false;
 		this.target = slot;
@@ -515,7 +652,7 @@ export class MockMachine implements MachineLink {
 	}
 
 	private doneLine(card: number, slot: number, byBoard: boolean): string {
-		return `card done ${card} slot ${slot}${byBoard ? ' (rejected)' : ''} | ${this.options.cycleMs} ms | ${this.total > 0 ? `${this.idx} of ${this.total}` : `${this.idx} so far`}`;
+		return `card done ${card} slot ${slot}${byBoard ? ' (rejected)' : ''} | ${this.options.cycleMs} ms | ${this.total > 0 ? `${this.idx} of ${this.total}` : `${this.idx} so far`}${this.run}`;
 	}
 
 	private count(card: number, slot: number, byBoard: boolean) {
@@ -524,6 +661,7 @@ export class MockMachine implements MachineLink {
 		this.idx++;
 		this.perSlotRun[slot]++;
 		this.perSlotEver[slot]++;
+		this.fill[slot]++;
 		this.lastDone = { card, slot };
 		this.say(this.doneLine(card, slot, byBoard));
 	}
@@ -533,10 +671,10 @@ export class MockMachine implements MachineLink {
 		const card = this.no;
 		const slot = this.target;
 		const f = this.options.faults;
-		this.after(this.options.cycleMs, () => {
+		this.gone = null;
+		this.after(this.options.cycleMs * 0.7, () => {
 			if (this.chance(f.stuck)) {
-				this.pauseSelf("The card did not leave the platform. Gate is open and the platform tilted: take the card out from the top, put it back on the stack, then 'resume'.", 'stuck');
-				return this.say(`  If it has fallen into slot ${slot} by itself meanwhile: 'resume counted'.`);
+				return this.pauseSelf(`The card did not leave the platform at the first tilt (no retry). Take it out from the top: into drawer ${slot} by hand and 'resume counted', or back on the stack and 'resume'.`, 'stuck');
 			}
 			if (this.chance(f.stillSeen)) {
 				return this.pauseSelf("After the drop a card is still seen on the platform; this card was NOT counted. Take it off, put it back on the stack, then 'resume'.");
@@ -546,6 +684,16 @@ export class MockMachine implements MachineLink {
 			this.platform = null;
 			this.drawers[slot].push(physical);
 			this.dropped.push({ card, slot, physical, byBoard, flagged: odd });
+			// The card has left; it is counted when the platform is level again.
+			this.gone = { card, slot, byBoard, odd };
+			this.after(this.options.cycleMs * 0.3, () => this.landed());
+		});
+	}
+
+	private landed() {
+		const { card, slot, byBoard, odd } = this.gone!;
+		this.gone = null;
+		{
 			if (odd) {
 				const k = (slot - 1) % 5;
 				const near = k === 0 ? `${slot + 1}` : k === 4 ? `${slot - 1}` : `${slot - 1} and ${slot + 1}`;
@@ -553,6 +701,7 @@ export class MockMachine implements MachineLink {
 				this.say(`CHECK drawer ${slot} and its neighbour${k === 0 || k === 4 ? '' : 's'} ${near}: card ${card} left the platform after 410 ms, usual is 150 to 260 ms`);
 				if (this.options.leftChk >= 2) {
 					this.count(card, slot, byBoard);
+					this.backCheck = true;
 					return this.pauseSelf("The card left at an unusual time (line above). Platform and gate stay as they are: look into the pipe and the drawers, then 'resume'.", 'odd');
 				}
 			}
@@ -564,7 +713,7 @@ export class MockMachine implements MachineLink {
 				return this.pause(why);
 			}
 			this.beginCard();
-		});
+		}
 	}
 
 	private endOfRun() {
@@ -576,7 +725,50 @@ export class MockMachine implements MachineLink {
 	private stop() {
 		if (!this.busy) return this.say('Stopped.');
 		this.noTo = true;
-		this.pause('Stopped.', true);
+		if (this.state === 'MOVE' && this.gone) {
+			// The card has left but is not counted yet. PAUSED comes first; the count follows once the
+			// corners stayed empty for the gate's closing time, or "NOT counted" if the card comes back.
+			const gone = this.gone;
+			this.gone = null;
+			this.state = 'FEED';
+			this.clear();
+			this.pause('Stopped.', false);
+			this.say(`  Card ${gone.card} had just left for slot ${gone.slot}: it is counted in a moment if it stays away (a line follows).`);
+			this.say("  'resume' goes on; a new 'sort' starts afresh.");
+			this.settle = gone;
+			this.settleTimer = setTimeout(() => this.settleNow(), this.options.cycleMs * 0.3);
+			return;
+		}
+		// Stopped while the gate opened: the card may still fall during the pause.
+		const leaving = this.state === 'MOVE' && this.platform !== null;
+		const { no, target } = this;
+		this.pause('Stopped.', false);
+		if (leaving) {
+			this.stuckPause = true;
+			this.say(`  Card ${no} was leaving for slot ${target} when the run stopped. If it has fallen into slot ${target}: 'resume counted'. If it is still on the platform: take it out from the top, put it back on the stack, then 'resume'.`);
+		}
+		if (this.onItsWay) this.say("  A card was on its way: take it off the platform or out of the rollers and put it back on the stack before 'resume'.");
+		this.say("  'resume' goes on; a new 'sort' starts afresh.");
+	}
+
+	/** After a stop just after the card left: counted if it stayed away, not counted if it is back. */
+	private settleNow() {
+		if (this.settleTimer) clearTimeout(this.settleTimer);
+		this.settleTimer = null;
+		const gone = this.settle;
+		this.settle = null;
+		if (!gone || this.state !== 'PAUSED') return;
+		if (this.chance(this.options.faults.cameBack)) {
+			const last = this.dropped.pop()!;
+			this.drawers[last.slot].pop();
+			this.platform = last.physical;
+			this.stuckPause = true; // platform tilted, gate open: `resume` is refused until the card is out
+			this.askedGone = false; // from here on a card that did not leave: `resume` asks if it is gone then
+			return this.say(`Card ${gone.card} is back on the platform after the stop: it is NOT counted. Take it out from the top, back on the stack, then 'resume'. If it falls into slot ${last.slot} after all: 'resume counted'.`);
+		}
+		this.say(`Card ${gone.card} had left for slot ${gone.slot} before the stop: it is counted. If it still hangs at the gate, push it down into slot ${gone.slot}.`);
+		this.count(gone.card, gone.slot, gone.byBoard);
+		this.backCheck = true;
 	}
 
 	/** The person takes the card off the platform and puts it back on the stack. */
@@ -597,6 +789,7 @@ export class MockMachine implements MachineLink {
 
 	private resume(counted: boolean) {
 		if (this.state !== 'PAUSED') return this.say('Nothing is paused.');
+		this.settleNow(); // `resume` came first: decided at once
 		// Never level a platform that still carries a card while the gate is open.
 		if (this.stuckPause && this.platform !== null) {
 			return this.say("A card is still on the tilted platform and the gate is open. Take it out from the top first, then 'resume'. Nothing moved.");
@@ -604,12 +797,17 @@ export class MockMachine implements MachineLink {
 		if (this.options.needHome && !this.homed) return this.say(HOME_NEEDED);
 		if (counted) {
 			if (!this.stuckPause) {
-				return this.say("'resume counted' is only for a pause \"The card did not leave\" when the card then fell into its slot after all and the platform is empty. Use 'resume'.");
+				return this.say("'resume counted' is only for a pause \"The card did not leave\" (or a stop while it was leaving) when the card is in its drawer now and the platform is empty. Use 'resume'.");
 			}
-			this.say(`Card ${this.no} is taken as fallen into slot ${this.target}.`);
+			this.say(`Card ${this.no} is taken as lying in slot ${this.target}.`);
 			this.count(this.no, this.target, false);
+		} else if (this.stuckPause && this.platform === null && !this.askedGone) {
+			// The card that did not leave is gone: taken out, or fallen into its slot? Asked once.
+			this.askedGone = true;
+			return this.say(`PAUSED at card ${this.no} (${this.sorted} sorted, ${this.rejected} rejected so far): The card is gone from the platform. If it is in drawer ${this.target} now (fell, or put there by hand): 'resume counted'. If it is back on the stack: 'resume' again.${this.run}`);
 		}
-		const wasOdd = this.oddPause;
+		const wasOdd = this.backCheck;
+		this.backCheck = false;
 		this.stuckPause = this.oddPause = false;
 		this.noTo = false;
 		// The card counted at a time-window pause slid back: its count is taken back.
@@ -621,13 +819,14 @@ export class MockMachine implements MachineLink {
 			if (last.byBoard) this.rejected--;
 			else this.sorted--;
 			this.idx--;
-			this.flagged--;
+			if (last.flagged) this.flagged--;
 			this.perSlotRun[last.slot]--;
 			this.perSlotEver[last.slot]--;
+			this.fill[last.slot] = Math.max(0, this.fill[last.slot] - 1);
 			this.lastDone = { card: 0, slot: 0 };
 			this.no = ++this.serial;
 			this.say(`Resuming at card ${this.no}.`);
-			if (this.options.hasCount) this.say(`card undone ${last.card} slot ${last.slot} | ${this.total > 0 ? `${this.idx} of ${this.total}` : `${this.idx} so far`}`);
+			this.say(`card undone ${last.card} slot ${last.slot} | ${this.total > 0 ? `${this.idx} of ${this.total}` : `${this.idx} so far`}${this.run}`);
 			return this.pauseSelf("The card counted before the pause is back on the platform: it is NOT counted any more. Take it off, put it back on the stack, then 'resume'.");
 		}
 		if (this.total > 0 && this.idx >= this.total) return this.endOfRun();

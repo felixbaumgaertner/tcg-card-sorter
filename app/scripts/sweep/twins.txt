@@ -1,0 +1,73 @@
+Twin rule on rendered cards (rendered text is not a photo), 2026-12-24T16:47:36.792Z, 17 min on one core
+360 cards, all from the 349 printings that have a twin; conditions in turn: blur 2, glare 3, jpeg 3, blur 2, clean, blur 1 + jpeg 2 at 8 px/mm.
+Settings as on the run page: strips, limits, two looks must agree, name check, Strict on. "one-of": taken and noted as one of the twins.
+
+ALL (360 cards, 2798 ms each)
+  before the rule:            right  312  one-of    0  rejected   31  WRONG  17
+  rule, twins same drawer:    right  251  one-of   68  rejected   41  WRONG   0
+  rule, twins differ:         right  251  one-of    0  rejected  109  WRONG   0
+  mark looks: right 559, unknown 162, WRONG 0
+blur 1 + jpeg 2 at 8 px/mm (60 cards, 2706 ms each)
+  before the rule:            right   53  one-of    0  rejected    5  WRONG   2
+  rule, twins same drawer:    right   33  one-of   20  rejected    7  WRONG   0
+  rule, twins differ:         right   33  one-of    0  rejected   27  WRONG   0
+  mark looks: right 82, unknown 41, WRONG 0
+blur 2 (120 cards, 2788 ms each)
+  before the rule:            right   92  one-of    0  rejected   17  WRONG  11
+  rule, twins same drawer:    right   63  one-of   36  rejected   21  WRONG   0
+  rule, twins differ:         right   63  one-of    0  rejected   57  WRONG   0
+  mark looks: right 146, unknown 94, WRONG 0
+cards with "*" (42 cards, 2764 ms each)
+  before the rule:            right   11  one-of    0  rejected   24  WRONG   7
+  rule, twins same drawer:    right   11  one-of    7  rejected   24  WRONG   0
+  rule, twins differ:         right   11  one-of    0  rejected   31  WRONG   0
+  mark looks: right 30, unknown 21, WRONG 0
+cards with "a" (137 cards, 3029 ms each)
+  before the rule:            right  123  one-of    0  rejected    4  WRONG  10
+  rule, twins same drawer:    right   82  one-of   44  rejected   11  WRONG   0
+  rule, twins differ:         right   82  one-of    0  rejected   55  WRONG   0
+  mark looks: right 197, unknown 114, WRONG 0
+cards with "b" (2 cards, 3110 ms each)
+  before the rule:            right    2  one-of    0  rejected    0  WRONG   0
+  rule, twins same drawer:    right    2  one-of    0  rejected    0  WRONG   0
+  rule, twins differ:         right    2  one-of    0  rejected    0  WRONG   0
+  mark looks: right 4, unknown 0, WRONG 0
+cards without a mark (179 cards, 2627 ms each)
+  before the rule:            right  176  one-of    0  rejected    3  WRONG   0
+  rule, twins same drawer:    right  156  one-of   17  rejected    6  WRONG   0
+  rule, twins differ:         right  156  one-of    0  rejected   23  WRONG   0
+  mark looks: right 328, unknown 27, WRONG 0
+clean (60 cards, 2590 ms each)
+  before the rule:            right   60  one-of    0  rejected    0  WRONG   0
+  rule, twins same drawer:    right   58  one-of    1  rejected    1  WRONG   0
+  rule, twins differ:         right   58  one-of    0  rejected    2  WRONG   0
+  mark looks: right 119, unknown 1, WRONG 0
+glare 3 (60 cards, 2706 ms each)
+  before the rule:            right   54  one-of    0  rejected    5  WRONG   1
+  rule, twins same drawer:    right   51  one-of    3  rejected    6  WRONG   0
+  rule, twins differ:         right   51  one-of    0  rejected    9  WRONG   0
+  mark looks: right 109, unknown 9, WRONG 0
+jpeg 3 (60 cards, 3211 ms each)
+  before the rule:            right   53  one-of    0  rejected    4  WRONG   3
+  rule, twins same drawer:    right   46  one-of    8  rejected    6  WRONG   0
+  rule, twins differ:         right   46  one-of    0  rejected   14  WRONG   0
+  mark looks: right 103, unknown 17, WRONG 0
+
+--- cases ---
+trial 1026: ogn-039a-298 under blur 2 (10 px/mm blur 2): read as ogn-039-298; before wrong, same drawer oneOf, different drawers unread; looks: ogn-039-298 [unknown: second reading shows "039#298"] | ogn-039a-298 [unknown: room 1.52, ink 1.99, read "a", again ""] | - | ogn-039-298 [unknown: second reading shows "039#298"] | ogn-039-298 [unknown: room 1.40, ink 1.96, read "", again ""]; name confirmed
+trial 1040: ogn-303*-298 under jpeg 3 (10 px/mm jpeg 3): read as ogn-303-298; before wrong, same drawer oneOf, different drawers unread; looks: ogn-303-298 [unknown: second reading shows "·303V29B"] | - | ogn-303-298 [unknown: second reading shows "3034298"] | - | ogn-303-298 [unknown: room 1.07, ink 0.91, read "", again ""] | ogn-303-298 [unknown: room 1.22, ink 1.04, read "", again "*"]; name confirmed
+trial 1049: rad-170* under blur 1 + jpeg 2 at 8 px/mm (8 px/mm blur 1 jpeg 2): read as rad-170; before wrong, same drawer oneOf, different drawers unread; looks: rad-170-167 [unknown: room 0.82, ink 0.93, read "", again "*"] | rad-170-167 [unknown: room 1.13, ink 1.09, read "", again "*"]; name confirmed
+trial 1059: rad-109a under blur 2 (10 px/mm blur 2): read as rad-109; before wrong, same drawer oneOf, different drawers unread; looks: rad-109-167 [unknown: second reading shows "109M/167"] | rad-109-167 [unknown: room 1.51, ink 1.64, read "", again ""]; name confirmed
+trial 1064: sfd-223*-221 under jpeg 3 (10 px/mm jpeg 3): read as sfd-223-221; before wrong, same drawer oneOf, different drawers unread; looks: - | sfd-223-221 [unknown: room 1.31, ink 1.05, read "", again ""] | sfd-223-221 [unknown: room 1.35, ink 1.07, read "", again ""]; name confirmed
+trial 1087: ogn-302*-298 under glare 3 (10 px/mm glare 3): read as ogn-302-298; before wrong, same drawer oneOf, different drawers unread; looks: ogn-302-298 [unknown: room 1.17, ink 1.41, read "", again ""] | ogn-302-298 [unknown: room 1.20, ink 1.51, read "", again ""]; name confirmed
+trial 1104: sfd-149a-221 under blur 2 (10 px/mm blur 2): read as sfd-149-221; before wrong, same drawer oneOf, different drawers unread; looks: sfd-149a-221 [unknown: room 1.18, ink 1.31, read "a", again ""] | sfd-149-221 [unknown: second reading shows "149#221"] | - | sfd-149-221 [unknown: room 1.40, ink 1.56, read "", again ""] | sfd-149a-221 [unknown: second reading shows "1492221"] | sfd-149-221 [unknown: room 1.40, ink 1.58, read "", again ""] | sfd-149-221 [unknown: room 1.40, ink 1.60, read "", again ""]; name confirmed
+trial 1133: ogn-307*-298 under blur 1 + jpeg 2 at 8 px/mm (8 px/mm blur 1 jpeg 2): read as ogn-307-298; before wrong, same drawer oneOf, different drawers unread; looks: ogn-307-298 [unknown: second reading shows "307-296"] | ogn-307-298 [unknown: room 1.07, ink 1.15, read "", again ""]; name confirmed
+trial 1170: rad-090a under blur 2 (10 px/mm blur 2): read as rad-090; before wrong, same drawer oneOf, different drawers unread; looks: rad-090-167 [unknown: second reading shows "+090//167"] | - | rad-090-167 [unknown: room 1.51, ink 1.85, read "", again ""] | rad-090-167 [unknown: room 1.24, ink 1.43, read "", again ""]; name confirmed
+trial 1185: ogn-243a-298 under blur 2 (10 px/mm blur 2): read as ogn-243-298; before wrong, same drawer oneOf, different drawers unread; looks: ogn-243a-298 [unknown: second reading shows "2433298"] | - | ogn-243a-298 [unknown: room 1.40, ink 1.61, read "a", again ""] | ogn-243-298 [unknown: second reading shows "+2434298"] | ogn-243-298 [unknown: second reading shows "·2434298"]; name confirmed
+trial 1202: unl-231*-219 under jpeg 3 (10 px/mm jpeg 3): read as unl-231-219; before wrong, same drawer oneOf, different drawers unread; looks: unl-231-219 [unknown: room 1.28, ink 1.07, read "", again ""] | unl-231-219 [unknown: room 1.00, ink 0.85, read "", again ""]; name confirmed
+trial 1245: unl-172a-219 under blur 2 (10 px/mm blur 2): read as unl-172-219; before wrong, same drawer oneOf, different drawers unread; looks: unl-172-219 [unknown: room 1.70, ink 1.76, read "", again "a"] | unl-172-219 [unknown: room 1.49, ink 1.65, read "", again "a"]; name confirmed
+trial 1281: sfd-113a-221 under blur 2 (10 px/mm blur 2): read as sfd-113-221; before wrong, same drawer oneOf, different drawers unread; looks: sfd-113a-221 [unknown: second reading shows "+1134221"] | sfd-113-221 [unknown: second reading shows "·113#221"] | sfd-113a-221 [unknown: second reading shows "+1132221"] | sfd-113-221 [unknown: second reading shows "+1134221"] | sfd-113-221 [unknown: room 1.32, ink 1.46, read "", again ""]; name confirmed
+trial 1320: sfd-020a-221 under blur 2 (10 px/mm blur 2): read as sfd-020-221; before wrong, same drawer oneOf, different drawers unread; looks: sfd-020-221 [unknown: room 1.40, ink 1.95, read "", again ""] | sfd-020-221 [unknown: second reading shows "020N221"]; name confirmed
+trial 1329: sfd-224*-221 under blur 2 (10 px/mm blur 2): read as sfd-224-221; before wrong, same drawer oneOf, different drawers unread; looks: sfd-224-221 [unknown: room 1.27, ink 1.36, read "", again "*"] | sfd-224-221 [unknown: room 1.44, ink 1.51, read "", again "*"]; name confirmed
+trial 1344: unl-089a-219 under blur 2 (10 px/mm blur 2): read as unl-089-219; before wrong, same drawer oneOf, different drawers unread; looks: unl-089a-219 [unknown: second reading shows "0892219"] | unl-089-219 [unknown: second reading shows "089N219"] | unl-089-219 [unknown: second reading shows "0892219"]; name confirmed
+trial 1347: rad-020a under blur 2 (10 px/mm blur 2): read as rad-020; before wrong, same drawer oneOf, different drawers unread; looks: - | rad-020-167 [unknown: room 1.60, ink 2.14, read "", again ""] | - | rad-020-167 [unknown: room 1.51, ink 1.92, read "", again ""] | rad-020-167 [unknown: room 1.15, ink 1.44, read "", again ""]; name confirmed

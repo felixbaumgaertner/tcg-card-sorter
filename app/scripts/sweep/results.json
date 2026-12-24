@@ -1,0 +1,1691 @@
+{
+ "final": true,
+ "minutes": 138,
+ "done": 4235,
+ "looksTotal": 8925,
+ "nameReads": 2735,
+ "printingsUsable": 1577,
+ "printingsRead": 1577,
+ "unusable": [],
+ "rows": {
+  "ALL": {
+   "n": 4235,
+   "right": 2697,
+   "unread": 1527,
+   "wrong": 11,
+   "wrongOff": 13,
+   "looks": 8925,
+   "rawWrongLooks": 112,
+   "limitCaught": 9,
+   "agreedWrong": 24,
+   "nameCaught": 11,
+   "strictCaught": 2,
+   "strictRejectRight": 14,
+   "nameAgainstRight": 0,
+   "ms": 8270363
+  },
+  "ALL, with look-alike": {
+   "n": 4145,
+   "right": 2643,
+   "unread": 1491,
+   "wrong": 11,
+   "wrongOff": 13,
+   "looks": 8729,
+   "rawWrongLooks": 112,
+   "limitCaught": 9,
+   "agreedWrong": 24,
+   "nameCaught": 11,
+   "strictCaught": 2,
+   "strictRejectRight": 14,
+   "nameAgainstRight": 0,
+   "ms": 8040215
+  },
+  "ALL single": {
+   "n": 2118,
+   "right": 1842,
+   "unread": 267,
+   "wrong": 9,
+   "wrongOff": 9,
+   "looks": 4375,
+   "rawWrongLooks": 44,
+   "limitCaught": 0,
+   "agreedWrong": 13,
+   "nameCaught": 4,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 4217554
+  },
+  "res 6 px/mm": {
+   "n": 69,
+   "right": 69,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 138,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 117876
+  },
+  "ALL combos": {
+   "n": 2117,
+   "right": 855,
+   "unread": 1260,
+   "wrong": 2,
+   "wrongOff": 4,
+   "looks": 4550,
+   "rawWrongLooks": 68,
+   "limitCaught": 9,
+   "agreedWrong": 11,
+   "nameCaught": 7,
+   "strictCaught": 2,
+   "strictRejectRight": 14,
+   "nameAgainstRight": 0,
+   "ms": 4052809
+  },
+  "combo res 8": {
+   "n": 518,
+   "right": 207,
+   "unread": 311,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 1111,
+   "rawWrongLooks": 14,
+   "limitCaught": 2,
+   "agreedWrong": 1,
+   "nameCaught": 1,
+   "strictCaught": 0,
+   "strictRejectRight": 4,
+   "nameAgainstRight": 0,
+   "ms": 913126
+  },
+  "combo with rot": {
+   "n": 645,
+   "right": 336,
+   "unread": 308,
+   "wrong": 1,
+   "wrongOff": 1,
+   "looks": 1395,
+   "rawWrongLooks": 12,
+   "limitCaught": 3,
+   "agreedWrong": 2,
+   "nameCaught": 1,
+   "strictCaught": 0,
+   "strictRejectRight": 2,
+   "nameAgainstRight": 0,
+   "ms": 1268144
+  },
+  "combo with shift": {
+   "n": 853,
+   "right": 445,
+   "unread": 407,
+   "wrong": 1,
+   "wrongOff": 2,
+   "looks": 1824,
+   "rawWrongLooks": 22,
+   "limitCaught": 2,
+   "agreedWrong": 5,
+   "nameCaught": 3,
+   "strictCaught": 1,
+   "strictRejectRight": 4,
+   "nameAgainstRight": 0,
+   "ms": 1655819
+  },
+  "combo with glare": {
+   "n": 681,
+   "right": 246,
+   "unread": 435,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 1465,
+   "rawWrongLooks": 20,
+   "limitCaught": 2,
+   "agreedWrong": 3,
+   "nameCaught": 3,
+   "strictCaught": 0,
+   "strictRejectRight": 2,
+   "nameAgainstRight": 0,
+   "ms": 1243282
+  },
+  "combo with cover": {
+   "n": 776,
+   "right": 148,
+   "unread": 628,
+   "wrong": 0,
+   "wrongOff": 1,
+   "looks": 1633,
+   "rawWrongLooks": 28,
+   "limitCaught": 4,
+   "agreedWrong": 6,
+   "nameCaught": 5,
+   "strictCaught": 1,
+   "strictRejectRight": 7,
+   "nameAgainstRight": 0,
+   "ms": 1409493
+  },
+  "combo 4 degradations": {
+   "n": 718,
+   "right": 180,
+   "unread": 537,
+   "wrong": 1,
+   "wrongOff": 2,
+   "looks": 1538,
+   "rawWrongLooks": 17,
+   "limitCaught": 2,
+   "agreedWrong": 3,
+   "nameCaught": 1,
+   "strictCaught": 1,
+   "strictRejectRight": 4,
+   "nameAgainstRight": 0,
+   "ms": 1374243
+  },
+  "res 8 px/mm": {
+   "n": 69,
+   "right": 68,
+   "unread": 1,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 139,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 117500
+  },
+  "combo res 12": {
+   "n": 520,
+   "right": 260,
+   "unread": 260,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 1113,
+   "rawWrongLooks": 11,
+   "limitCaught": 1,
+   "agreedWrong": 2,
+   "nameCaught": 2,
+   "strictCaught": 0,
+   "strictRejectRight": 4,
+   "nameAgainstRight": 0,
+   "ms": 1266507
+  },
+  "combo with jpeg": {
+   "n": 628,
+   "right": 201,
+   "unread": 425,
+   "wrong": 2,
+   "wrongOff": 3,
+   "looks": 1400,
+   "rawWrongLooks": 34,
+   "limitCaught": 5,
+   "agreedWrong": 4,
+   "nameCaught": 1,
+   "strictCaught": 1,
+   "strictRejectRight": 5,
+   "nameAgainstRight": 0,
+   "ms": 1318237
+  },
+  "combo with foilname": {
+   "n": 523,
+   "right": 237,
+   "unread": 285,
+   "wrong": 1,
+   "wrongOff": 2,
+   "looks": 1091,
+   "rawWrongLooks": 9,
+   "limitCaught": 1,
+   "agreedWrong": 2,
+   "nameCaught": 0,
+   "strictCaught": 1,
+   "strictRejectRight": 14,
+   "nameAgainstRight": 0,
+   "ms": 992013
+  },
+  "combo 2 degradations": {
+   "n": 684,
+   "right": 391,
+   "unread": 293,
+   "wrong": 0,
+   "wrongOff": 1,
+   "looks": 1479,
+   "rawWrongLooks": 32,
+   "limitCaught": 4,
+   "agreedWrong": 5,
+   "nameCaught": 4,
+   "strictCaught": 1,
+   "strictRejectRight": 2,
+   "nameAgainstRight": 0,
+   "ms": 1325954
+  },
+  "clean 10 px/mm": {
+   "n": 69,
+   "right": 69,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 138,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 128765
+  },
+  "combo res 6": {
+   "n": 526,
+   "right": 148,
+   "unread": 378,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 1123,
+   "rawWrongLooks": 7,
+   "limitCaught": 2,
+   "agreedWrong": 1,
+   "nameCaught": 1,
+   "strictCaught": 0,
+   "strictRejectRight": 4,
+   "nameAgainstRight": 0,
+   "ms": 806866
+  },
+  "combo with blur": {
+   "n": 895,
+   "right": 225,
+   "unread": 670,
+   "wrong": 0,
+   "wrongOff": 1,
+   "looks": 1911,
+   "rawWrongLooks": 25,
+   "limitCaught": 4,
+   "agreedWrong": 3,
+   "nameCaught": 2,
+   "strictCaught": 1,
+   "strictRejectRight": 3,
+   "nameAgainstRight": 0,
+   "ms": 1584877
+  },
+  "combo with motion": {
+   "n": 794,
+   "right": 253,
+   "unread": 541,
+   "wrong": 0,
+   "wrongOff": 1,
+   "looks": 1699,
+   "rawWrongLooks": 15,
+   "limitCaught": 2,
+   "agreedWrong": 2,
+   "nameCaught": 1,
+   "strictCaught": 1,
+   "strictRejectRight": 4,
+   "nameAgainstRight": 0,
+   "ms": 1590904
+  },
+  "combo with contrast": {
+   "n": 590,
+   "right": 263,
+   "unread": 325,
+   "wrong": 2,
+   "wrongOff": 2,
+   "looks": 1291,
+   "rawWrongLooks": 24,
+   "limitCaught": 2,
+   "agreedWrong": 4,
+   "nameCaught": 2,
+   "strictCaught": 0,
+   "strictRejectRight": 3,
+   "nameAgainstRight": 0,
+   "ms": 1143947
+  },
+  "res 12 px/mm": {
+   "n": 69,
+   "right": 69,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 138,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 141928
+  },
+  "combo res 10": {
+   "n": 553,
+   "right": 240,
+   "unread": 311,
+   "wrong": 2,
+   "wrongOff": 4,
+   "looks": 1203,
+   "rawWrongLooks": 36,
+   "limitCaught": 4,
+   "agreedWrong": 7,
+   "nameCaught": 3,
+   "strictCaught": 2,
+   "strictRejectRight": 2,
+   "nameAgainstRight": 0,
+   "ms": 1066310
+  },
+  "combo 3 degradations": {
+   "n": 715,
+   "right": 284,
+   "unread": 430,
+   "wrong": 1,
+   "wrongOff": 1,
+   "looks": 1533,
+   "rawWrongLooks": 19,
+   "limitCaught": 3,
+   "agreedWrong": 3,
+   "nameCaught": 2,
+   "strictCaught": 0,
+   "strictRejectRight": 8,
+   "nameAgainstRight": 0,
+   "ms": 1352612
+  },
+  "blur 1": {
+   "n": 69,
+   "right": 69,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 138,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 135455
+  },
+  "blur 2": {
+   "n": 69,
+   "right": 58,
+   "unread": 4,
+   "wrong": 7,
+   "wrongOff": 7,
+   "looks": 158,
+   "rawWrongLooks": 18,
+   "limitCaught": 0,
+   "agreedWrong": 7,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 143797
+  },
+  "blur 3": {
+   "n": 69,
+   "right": 0,
+   "unread": 69,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 138,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 103979
+  },
+  "motion 1": {
+   "n": 69,
+   "right": 69,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 138,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 136496
+  },
+  "motion 2": {
+   "n": 69,
+   "right": 66,
+   "unread": 3,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 158,
+   "rawWrongLooks": 4,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 148349
+  },
+  "motion 3": {
+   "n": 69,
+   "right": 13,
+   "unread": 56,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 147,
+   "rawWrongLooks": 1,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 145354
+  },
+  "rot 1": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 141361
+  },
+  "rot 2": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 134749
+  },
+  "rot 3": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 129828
+  },
+  "shift 1": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 132873
+  },
+  "shift 2": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 138371
+  },
+  "shift 3": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 138064
+  },
+  "contrast 1": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 147041
+  },
+  "contrast 2": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 136445
+  },
+  "contrast 3": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 133916
+  },
+  "glare 1": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 133726
+  },
+  "glare 2": {
+   "n": 68,
+   "right": 67,
+   "unread": 1,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 143,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 142669
+  },
+  "glare 3": {
+   "n": 68,
+   "right": 57,
+   "unread": 10,
+   "wrong": 1,
+   "wrongOff": 1,
+   "looks": 162,
+   "rawWrongLooks": 2,
+   "limitCaught": 0,
+   "agreedWrong": 1,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 143655
+  },
+  "jpeg 1": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 155325
+  },
+  "jpeg 2": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 155109
+  },
+  "jpeg 3": {
+   "n": 68,
+   "right": 66,
+   "unread": 1,
+   "wrong": 1,
+   "wrongOff": 1,
+   "looks": 143,
+   "rawWrongLooks": 2,
+   "limitCaught": 0,
+   "agreedWrong": 1,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 157617
+  },
+  "cover 1": {
+   "n": 68,
+   "right": 54,
+   "unread": 14,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 138,
+   "rawWrongLooks": 2,
+   "limitCaught": 0,
+   "agreedWrong": 1,
+   "nameCaught": 1,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 137105
+  },
+  "cover 2": {
+   "n": 68,
+   "right": 22,
+   "unread": 46,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 174,
+   "rawWrongLooks": 10,
+   "limitCaught": 0,
+   "agreedWrong": 3,
+   "nameCaught": 3,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 146730
+  },
+  "cover 3": {
+   "n": 68,
+   "right": 6,
+   "unread": 62,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 145,
+   "rawWrongLooks": 5,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 115046
+  },
+  "foilname 1": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 130485
+  },
+  "foilname 2": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 129697
+  },
+  "foilname 3": {
+   "n": 68,
+   "right": 68,
+   "unread": 0,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 136,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 118243
+  },
+  "ALL, no look-alike": {
+   "n": 90,
+   "right": 54,
+   "unread": 36,
+   "wrong": 0,
+   "wrongOff": 0,
+   "looks": 196,
+   "rawWrongLooks": 0,
+   "limitCaught": 0,
+   "agreedWrong": 0,
+   "nameCaught": 0,
+   "strictCaught": 0,
+   "strictRejectRight": 0,
+   "nameAgainstRight": 0,
+   "ms": 230148
+  }
+ },
+ "wrong": [
+  {
+   "trial": 135,
+   "truth": "unl-046-219 \"Friendship\"",
+   "named": "unl-045-219 \"Forgotten Signpost\"",
+   "wrongWithStrict": false,
+   "wrongWithoutStrict": true,
+   "condition": "combo: 10 px/mm blur 2 shift 2 jpeg 1 foilname 1",
+   "params": {
+    "camTurn": 1.34,
+    "turn": 180,
+    "dx": 0.71,
+    "dy": -0.24,
+    "angleDeg": 0.15,
+    "code": "UNL • 046/219",
+    "foilname": {
+     "share": 0.4,
+     "alpha": 0.9,
+     "x": 12.7,
+     "w": 7.9
+    }
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "UNL·045/219",
+     "raw": "unl-045-219",
+     "rawCard": "unl-045-219",
+     "conf": 0.956,
+     "weakest": 0.877,
+     "card": "unl-045-219",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "UNL-045/219",
+     "raw": "unl-045-219",
+     "rawCard": "unl-045-219",
+     "conf": 0.893,
+     "weakest": 0.695,
+     "card": "unl-045-219",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "unseen",
+    "line": null,
+    "lines": [
+     "SPELL",
+     "Frien",
+     "When you play this,deal 2to",
+     "an enemy unit here."
+    ]
+   },
+   "strictWhy": "strict: UNL-015-219 looks alike, and neither was every character certain (0.70) nor the name confirmed",
+   "guard": "name check (#1): the name line was not read with 0.75 certainty. [pair IS in the look-alike table; name check: unseen; weakest character 0.70 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.89 / 0.69 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 166,
+   "truth": "sfd-r02a \"Calm Rune\"",
+   "named": "sfd-r02 \"Calm Rune\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "glare 3: 10 px/mm glare 3",
+   "params": {
+    "camTurn": 1.04,
+    "turn": 180,
+    "dx": -0.01,
+    "dy": 0.12,
+    "angleDeg": -0.11,
+    "code": "SFD • R02a",
+    "glare": {
+     "at": "a",
+     "x": 9.33,
+     "tilt": 4.1,
+     "alpha": 0.95,
+     "width": 1.5
+    }
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "SFD·R02",
+     "raw": "sfd-r02",
+     "rawCard": "sfd-r02",
+     "conf": 0.938,
+     "weakest": 0.976,
+     "card": "sfd-r02",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "SFD·R02",
+     "raw": "sfd-r02",
+     "rawCard": "sfd-r02",
+     "conf": 0.95,
+     "weakest": 0.968,
+     "card": "sfd-r02",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "confirmed",
+    "line": "RUNE",
+    "lines": [
+     "RUNE",
+     "Calm Rune",
+     "Ready a friendly unit.",
+     "an enemy unit here."
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.97 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.94 / 0.97 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 420,
+   "truth": "ogn-302*-298 \"Darius Hand of Noxus Signature\"",
+   "named": "ogn-302-298 \"Darius Hand of Noxus Overnumbered\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "jpeg 3: 10 px/mm jpeg 3",
+   "params": {
+    "camTurn": -1.21,
+    "turn": 0,
+    "dx": -0.04,
+    "dy": -0.06,
+    "angleDeg": -0.14,
+    "code": "OGN • 302*/298"
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "OGN·302/298",
+     "raw": "ogn-302-298",
+     "rawCard": "ogn-302-298",
+     "conf": 0.921,
+     "weakest": 0.979,
+     "card": "ogn-302-298",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "OGN·302/298",
+     "raw": "ogn-302-298",
+     "rawCard": "ogn-302-298",
+     "conf": 0.938,
+     "weakest": 0.925,
+     "card": "ogn-302-298",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "confirmed",
+    "line": "Darius Hand of Noxus",
+    "lines": [
+     "LEGEND",
+     "Darius Hand of Noxus",
+     "When you play this,deal 2to",
+     "Readya friendly unit."
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.92 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.92 / 0.93 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 444,
+   "truth": "unl-179a-219 \"Rift Herald Alternate Art\"",
+   "named": "unl-179-219 \"Rift Herald\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "blur 2: 10 px/mm blur 2",
+   "params": {
+    "camTurn": 0.71,
+    "turn": 180,
+    "dx": 0.15,
+    "dy": -0.21,
+    "angleDeg": 0.06,
+    "code": "UNL • 179a/219"
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "UNL·179a/219",
+     "raw": "unl-179a-219",
+     "rawCard": "unl-179a-219",
+     "conf": 0.904,
+     "weakest": 0.288,
+     "card": null,
+     "why": "too unsure (0.90, 0.29)"
+    },
+    {
+     "variant": 1,
+     "text": "UNL·179/219",
+     "raw": "unl-179-219",
+     "rawCard": "unl-179-219",
+     "conf": 0.962,
+     "weakest": 0.994,
+     "card": "unl-179-219",
+     "why": null
+    },
+    {
+     "variant": 0,
+     "text": "UNL·179/219",
+     "raw": "unl-179-219",
+     "rawCard": "unl-179-219",
+     "conf": 0.964,
+     "weakest": 0.988,
+     "card": "unl-179-219",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "confirmed",
+    "line": "RiftHerald",
+    "lines": [
+     "UNIT",
+     "RiftHerald",
+     "Whenyou play this,deal2to",
+     "Draw 1, then discard 1."
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.99 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.96 / 0.99 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 568,
+   "truth": "sfd-058a-221 \"Ornn Blacksmith Alternate Art\"",
+   "named": "sfd-058-221 \"Ornn Blacksmith\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "blur 2: 10 px/mm blur 2",
+   "params": {
+    "camTurn": 0.33,
+    "turn": 180,
+    "dx": -0.18,
+    "dy": -0.23,
+    "angleDeg": 0.08,
+    "code": "SFD • 058a/221"
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "SFD-058/221",
+     "raw": "sfd-058-221",
+     "rawCard": "sfd-058-221",
+     "conf": 0.975,
+     "weakest": 0.958,
+     "card": "sfd-058-221",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "SFD-058N/221",
+     "raw": null,
+     "rawCard": null,
+     "conf": 0,
+     "weakest": 0,
+     "card": null,
+     "why": null
+    },
+    {
+     "variant": 0,
+     "text": "SFD-058/221",
+     "raw": "sfd-058-221",
+     "rawCard": "sfd-058-221",
+     "conf": 0.953,
+     "weakest": 0.959,
+     "card": "sfd-058-221",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "SFD-058/221",
+     "raw": "sfd-058-221",
+     "rawCard": "sfd-058-221",
+     "conf": 0.944,
+     "weakest": 0.938,
+     "card": "sfd-058-221",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "confirmed",
+    "line": "OrnnBlacksmith",
+    "lines": [
+     "UNIT",
+     "OrnnBlacksmith",
+     "Whenyou play this,deal2to",
+     "Give a unit +2 this turn."
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.94 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.94 / 0.94 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 816,
+   "truth": "unl-030a-219 \"Vi Hotheaded Alternate Art\"",
+   "named": "unl-030-219 \"Vi Hotheaded\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "blur 2: 10 px/mm blur 2",
+   "params": {
+    "camTurn": 1.48,
+    "turn": 180,
+    "dx": 0.21,
+    "dy": -0.11,
+    "angleDeg": 0.19,
+    "code": "UNL • 030a/219"
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "UNL·030/219",
+     "raw": "unl-030-219",
+     "rawCard": "unl-030-219",
+     "conf": 0.916,
+     "weakest": 0.968,
+     "card": "unl-030-219",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "UNL·030/219",
+     "raw": "unl-030-219",
+     "rawCard": "unl-030-219",
+     "conf": 0.952,
+     "weakest": 0.988,
+     "card": "unl-030-219",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "confirmed",
+    "line": "ViHotheaded",
+    "lines": [
+     "UNIT",
+     "ViHotheaded",
+     "Readya friendly unit.",
+     "Whenyouplaythis,deal2o"
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.99 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.92 / 0.97 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 1994,
+   "truth": "sfd-143a-221 \"Sivir Mercenary Alternate Art\"",
+   "named": "sfd-143-221 \"Sivir Mercenary\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "blur 2: 10 px/mm blur 2",
+   "params": {
+    "camTurn": 0.71,
+    "turn": 180,
+    "dx": -0.23,
+    "dy": -0.11,
+    "angleDeg": -0.02,
+    "code": "SFD • 143a/221"
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "SFD·143/221",
+     "raw": "sfd-143-221",
+     "rawCard": "sfd-143-221",
+     "conf": 0.942,
+     "weakest": 0.971,
+     "card": "sfd-143-221",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "SFD·143a/221",
+     "raw": "sfd-143a-221",
+     "rawCard": "sfd-143a-221",
+     "conf": 0.887,
+     "weakest": 0.335,
+     "card": "sfd-143a-221",
+     "why": null
+    },
+    {
+     "variant": 0,
+     "text": "SFD-143/221",
+     "raw": "sfd-143-221",
+     "rawCard": "sfd-143-221",
+     "conf": 0.944,
+     "weakest": 0.979,
+     "card": "sfd-143-221",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "SFD-143/221",
+     "raw": "sfd-143-221",
+     "rawCard": "sfd-143-221",
+     "conf": 0.925,
+     "weakest": 0.965,
+     "card": "sfd-143-221",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "confirmed",
+    "line": "SivirMercenary",
+    "lines": [
+     "UNIT",
+     "SivirMercenary",
+     "You maypay1 torecallit.",
+     "an enemy unit here."
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.96 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.93 / 0.96 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 2035,
+   "truth": "ogn-169-298 \"Gust\"",
+   "named": "ogn-119-298 \"Ahri Inquisitive\"",
+   "wrongWithStrict": false,
+   "wrongWithoutStrict": true,
+   "condition": "combo: 10 px/mm motion 2 cover 3",
+   "params": {
+    "camTurn": 1.08,
+    "turn": 180,
+    "dx": 0.13,
+    "dy": 0.12,
+    "angleDeg": -0.1,
+    "code": "OGN • 169/298",
+    "cover": {
+     "at": "6",
+     "index": 7,
+     "side": "right",
+     "share": 0.7
+    },
+    "motionDeg": 130
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "OGN·119/298",
+     "raw": "ogn-119-298",
+     "rawCard": "ogn-119-298",
+     "conf": 0.918,
+     "weakest": 0.414,
+     "card": "ogn-119-298",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "OGN·119/298",
+     "raw": "ogn-119-298",
+     "rawCard": "ogn-119-298",
+     "conf": 0.912,
+     "weakest": 0.389,
+     "card": "ogn-119-298",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "unseen",
+    "line": null,
+    "lines": [
+     "SPELL",
+     "Gust",
+     "Ready a friendly unit,",
+     "an enemy unit here,"
+    ]
+   },
+   "strictWhy": "strict: OGN-179-298 looks alike, and neither was every character certain (0.39) nor the name confirmed",
+   "guard": "name check (#1): the name line was not read with 0.75 certainty. [pair is NOT in the look-alike table (Strict cannot apply); name check: unseen; weakest character 0.39 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.91 / 0.39 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 2569,
+   "truth": "sfd-239*-221 \"Soraka Wanderer Signature\"",
+   "named": "sfd-239-221 \"Soraka Wanderer Overnumbered\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "combo: 10 px/mm contrast 1 jpeg 2 foilname 3",
+   "params": {
+    "camTurn": 1.09,
+    "turn": 0,
+    "dx": 0.07,
+    "dy": -0.2,
+    "angleDeg": -0.2,
+    "code": "SFD • 239*/221",
+    "foilname": {
+     "share": 1.1,
+     "alpha": 1,
+     "x": 2.3,
+     "w": 32.7
+    },
+    "contrast": {
+     "factor": 0.6,
+     "offset": 20
+    }
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "SFD·239*/221",
+     "raw": "sfd-239*-221",
+     "rawCard": "sfd-239*-221",
+     "conf": 0.907,
+     "weakest": 0.99,
+     "card": "sfd-239*-221",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "SFD·239/221",
+     "raw": "sfd-239-221",
+     "rawCard": "sfd-239-221",
+     "conf": 0.928,
+     "weakest": 0.986,
+     "card": "sfd-239-221",
+     "why": null
+    },
+    {
+     "variant": 0,
+     "text": "SFD·239*221",
+     "raw": null,
+     "rawCard": null,
+     "conf": 0,
+     "weakest": 0,
+     "card": null,
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "SFD·239*/221",
+     "raw": "sfd-239*-221",
+     "rawCard": "sfd-239*-221",
+     "conf": 0.907,
+     "weakest": 0.983,
+     "card": "sfd-239*-221",
+     "why": null
+    },
+    {
+     "variant": 0,
+     "text": "SFD·239/221",
+     "raw": "sfd-239-221",
+     "rawCard": "sfd-239-221",
+     "conf": 0.929,
+     "weakest": 0.972,
+     "card": "sfd-239-221",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "SFD·239/221",
+     "raw": "sfd-239-221",
+     "rawCard": "sfd-239-221",
+     "conf": 0.945,
+     "weakest": 0.993,
+     "card": "sfd-239-221",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "unseen",
+    "line": null,
+    "lines": [
+     "UNIT",
+     "Give a unit +2 this turn.",
+     "Ready a friendly unit."
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.99 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.93 / 0.97 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 3048,
+   "truth": "rad-109a \"Evelynn, In Control\"",
+   "named": "rad-109 \"Evelynn, In Control\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "blur 2: 10 px/mm blur 2",
+   "params": {
+    "camTurn": 0.8,
+    "turn": 180,
+    "dx": 0.13,
+    "dy": 0.1,
+    "angleDeg": -0.17,
+    "code": "RAD • 109a/167 • EN"
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "RAD·109N/167·EN",
+     "raw": null,
+     "rawCard": null,
+     "conf": 0,
+     "weakest": 0,
+     "card": null,
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "RAD·109/167·EN",
+     "raw": "rad-109-167",
+     "rawCard": "rad-109",
+     "conf": 0.906,
+     "weakest": 0.981,
+     "card": "rad-109",
+     "why": null
+    },
+    {
+     "variant": 0,
+     "text": "RAD·109/167·EN",
+     "raw": "rad-109-167",
+     "rawCard": "rad-109",
+     "conf": 0.911,
+     "weakest": 0.982,
+     "card": "rad-109",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "confirmed",
+    "line": "Evelynn",
+    "lines": [
+     "UNIT",
+     "Evelynn",
+     "IN CONTROL",
+     "You maypay1 torecallit.",
+     "Give a unit+2 this tun."
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.98 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.91 / 0.98 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 3420,
+   "truth": "unl-030a-219 \"Vi Hotheaded Alternate Art\"",
+   "named": "unl-030-219 \"Vi Hotheaded\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "blur 2: 10 px/mm blur 2",
+   "params": {
+    "camTurn": 1.29,
+    "turn": 0,
+    "dx": -0.05,
+    "dy": 0.19,
+    "angleDeg": -0.08,
+    "code": "UNL • 030a/219"
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "UNL·030/219",
+     "raw": "unl-030-219",
+     "rawCard": "unl-030-219",
+     "conf": 0.952,
+     "weakest": 0.991,
+     "card": "unl-030-219",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "UNL·030a/219",
+     "raw": "unl-030a-219",
+     "rawCard": "unl-030a-219",
+     "conf": 0.892,
+     "weakest": 0.2,
+     "card": null,
+     "why": "too unsure (0.89, 0.20)"
+    },
+    {
+     "variant": 0,
+     "text": "UNL·030/219",
+     "raw": "unl-030-219",
+     "rawCard": "unl-030-219",
+     "conf": 0.951,
+     "weakest": 0.966,
+     "card": "unl-030-219",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "UNL·030/219",
+     "raw": "unl-030-219",
+     "rawCard": "unl-030-219",
+     "conf": 0.947,
+     "weakest": 0.99,
+     "card": "unl-030-219",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "confirmed",
+    "line": "ViHotheaded",
+    "lines": [
+     "UNIT",
+     "ViHotheaded",
+     "Givea unit +2 this tun.",
+     "Draw 1, then discard 1."
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.99 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.95 / 0.97 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 4171,
+   "truth": "rad-174* \"Seraphine, Starry-Eyed Songstress\"",
+   "named": "rad-174 \"Seraphine, Starry-Eyed Songstress\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "combo: 10 px/mm rot 3 shift 1 contrast 1 jpeg 3",
+   "params": {
+    "camTurn": 1.24,
+    "turn": 180,
+    "dx": -0.23,
+    "dy": -0.32,
+    "angleDeg": -1.87,
+    "code": "RAD • 174*/167 • EN",
+    "contrast": {
+     "factor": 0.6,
+     "offset": 20
+    }
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "RAD·1747167-EN",
+     "raw": "rad-174-167",
+     "rawCard": "rad-174",
+     "conf": 0.901,
+     "weakest": 0.311,
+     "card": "rad-174",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "RAD·17A7167EN",
+     "raw": null,
+     "rawCard": null,
+     "conf": 0,
+     "weakest": 0,
+     "card": null,
+     "why": null
+    },
+    {
+     "variant": 0,
+     "text": "RAD·174/167-EN",
+     "raw": "rad-174-167",
+     "rawCard": "rad-174",
+     "conf": 0.896,
+     "weakest": 0.819,
+     "card": "rad-174",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "RAD-174V167·EN",
+     "raw": null,
+     "rawCard": null,
+     "conf": 0,
+     "weakest": 0,
+     "card": null,
+     "why": null
+    },
+    {
+     "variant": 0,
+     "text": "RAD-174/167EN",
+     "raw": "rad-174-167",
+     "rawCard": "rad-174",
+     "conf": 0.895,
+     "weakest": 0.825,
+     "card": "rad-174",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "RAD174/167EN",
+     "raw": "rad-174-167",
+     "rawCard": "rad-174",
+     "conf": 0.932,
+     "weakest": 0.949,
+     "card": "rad-174",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "confirmed",
+    "line": "Seraphine",
+    "lines": [
+     "LEGEND",
+     "Seraphine",
+     "STARRY-EYED SONGSTRESS",
+     "Ready a friendly unit",
+     "When you play this,deal 2to"
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.95 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.90 / 0.31 (limits 0.8 / 0.3)]"
+  },
+  {
+   "trial": 4226,
+   "truth": "ogn-039a-298 \"KaiSa Survivor Alternate Art\"",
+   "named": "ogn-039-298 \"KaiSa Survivor\"",
+   "wrongWithStrict": true,
+   "wrongWithoutStrict": true,
+   "condition": "blur 2: 10 px/mm blur 2",
+   "params": {
+    "camTurn": -0.16,
+    "turn": 0,
+    "dx": 0.22,
+    "dy": -0.25,
+    "angleDeg": 0.11,
+    "code": "OGN • 039a/298"
+   },
+   "looks": [
+    {
+     "variant": 0,
+     "text": "OGN-039/298",
+     "raw": "ogn-039-298",
+     "rawCard": "ogn-039-298",
+     "conf": 0.937,
+     "weakest": 0.983,
+     "card": "ogn-039-298",
+     "why": null
+    },
+    {
+     "variant": 1,
+     "text": "OGN·039/298",
+     "raw": "ogn-039-298",
+     "rawCard": "ogn-039-298",
+     "conf": 0.942,
+     "weakest": 0.991,
+     "card": "ogn-039-298",
+     "why": null
+    }
+   ],
+   "name": {
+    "verdict": "confirmed",
+    "line": "KaiSaSurvivor",
+    "lines": [
+     "UNIT",
+     "KaiSaSurvivor",
+     "Youmay pay1 to recall it.",
+     "Ready a friendlyunit."
+    ]
+   },
+   "strictWhy": null,
+   "guard": "certainty limits / Strict: the misread was certain (>= 0.9 every character); only a check of the art or the variant mark could. [pair IS in the look-alike table; same printed name (name check cannot tell them apart); weakest character 0.99 (Strict needs < 0.9 to act); lowest line / character certainty of the agreeing looks 0.94 / 0.98 (limits 0.8 / 0.3)]"
+  }
+ ]
+}

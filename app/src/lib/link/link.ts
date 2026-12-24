@@ -47,11 +47,29 @@ export class LineBuffer {
 export type MachineEvent =
 	| { kind: 'ready'; card: number }
 	/** `count`: how many cards of this run the board has counted, this one included (null: an older board). */
-	| { kind: 'done'; card: number; slot: number; ms: number | null; byBoard: boolean; count: number | null }
-	| { kind: 'paused'; text: string; card: number | null; count: number | null }
+	| { kind: 'done'; card: number; slot: number; ms: number | null; byBoard: boolean; count: number | null; run: number | null }
+	| { kind: 'paused'; text: string; card: number | null; count: number | null; run: number | null }
+	/** "Sorting ...": the board has begun the run; `run` is its number, if the board gives one. */
+	| { kind: 'started'; text: string; run: number | null }
+	/**
+	 * `DRAWER FULL <slot>: <n> cards, full at <f>.` The board counts the cards per drawer since
+	 * `emptied` and takes none above its limit. `card`: the card that still waits (after a `to`); null: the
+	 * board's own target (its reject slot), a PAUSED line follows.
+	 */
+	| { kind: 'drawerFull'; text: string; slot: number; count: number; fullAt: number; card: number | null }
+	/** `drawers: n1 ... n10 | full at f1 ... f10` (from `drawers` and `status`), index 1..10; full at 0 = no limit. */
+	| { kind: 'drawers'; fill: number[]; fullAt: number[] }
+	/** `drawer <slot>: <n> cards now.` / `drawer all: <n> cards each now.` (answer to `emptied` and `drawer`); slot 0 = all. */
+	| { kind: 'drawerSet'; slot: number; count: number }
+	/**
+	 * `RESTARTED at card <n> slot <s> (leaving|tilted): ...`: the board's program restarted while this
+	 * card was in work. Not counted by the board: the card is to be looked for by hand. Repeated in
+	 * front of every `count:` and `status` answer until the next run starts.
+	 */
+	| { kind: 'restarted'; text: string; card: number; slot: number; leaving: boolean; run: number | null }
 	/** Rule R2: the card left at an unusual time; the named drawers should be looked at. */
 	| { kind: 'check'; text: string; card: number | null; drawer: number }
-	| { kind: 'finished'; text: string }
+	| { kind: 'finished'; text: string; count: number | null }
 	| { kind: 'resuming'; card: number }
 	/** The board did not take a `to`. */
 	| { kind: 'refused'; text: string; card: number | null }
@@ -65,11 +83,11 @@ export type MachineEvent =
 	| { kind: 'locked'; text: string }
 	| { kind: 'paired' }
 	/** The board took a count back (asked-for line `card undone <n> slot <s>`). */
-	| { kind: 'undone'; card: number; slot: number; count: number | null }
+	| { kind: 'undone'; card: number; slot: number; count: number | null; run: number | null }
 	/** From `status`: the sorter's state and its counts for this run (null: no run). */
-	| { kind: 'status'; state: string; card: number | null; counted: number | null }
+	| { kind: 'status'; state: string; card: number | null; counted: number | null; run: number | null }
 	/** Asked-for line `count: <k> done, last card <n> slot <s>, slots <c1> ... <c10>`: this run's counts. */
-	| { kind: 'count'; counted: number; perSlot: number[] }
+	| { kind: 'count'; counted: number; card: number; slot: number; perSlot: number[]; run: number | null }
 	/** From `status`: cards per slot since power-on, index 1..10. */
 	| { kind: 'slots'; perSlot: number[] }
 	/** `pause` was taken: the PAUSED line follows when the card in work is done. */
@@ -78,31 +96,57 @@ export type MachineEvent =
 	| { kind: 'lost'; lines: number; text: string }
 	| { kind: 'other'; text: string };
 
+/** The run's number in a `count:` or `sorter:` line (field `run <id>`, asked of the firmware), if it is there. */
+function runId(text: string): number | null {
+	const m = text.match(/\brun (\d+)\b/);
+	return m ? Number(m[1]) : null;
+}
+
 /** What a line from the board means. A console prompt in front of it ("> ") is ignored. */
 export function parseLine(line: string): MachineEvent {
-	const text = line.replace(/^[>\s]+/, '').trimEnd();
+	const whole = line.replace(/^[>\s]+/, '').trimEnd();
+	// The run's number at the end of a line ("... | run 4711") is taken off and handed on by itself.
+	const tail = whole.match(/\s*\|\s*run (\d+)$/);
+	const run = tail ? Number(tail[1]) : null;
+	const text = tail ? whole.slice(0, tail.index) : whole;
 	let m = text.match(/^card ready (\d+)$/);
 	if (m) return { kind: 'ready', card: Number(m[1]) };
 	m = text.match(/^card done (\d+) slot (\d+)( \(rejected\))?(?:\s*\|\s*(\d+) ms)?(?:\s*\|\s*(\d+) (?:of \d+|so far))?/);
-	if (m) return { kind: 'done', card: Number(m[1]), slot: Number(m[2]), ms: m[4] ? Number(m[4]) : null, byBoard: Boolean(m[3]), count: m[5] ? Number(m[5]) : null };
+	if (m) return { kind: 'done', card: Number(m[1]), slot: Number(m[2]), ms: m[4] ? Number(m[4]) : null, byBoard: Boolean(m[3]), count: m[5] ? Number(m[5]) : null, run };
 	m = text.match(/^card undone (\d+) slot (\d+)(?:\s*\|\s*(\d+) (?:of \d+|so far))?/);
-	if (m) return { kind: 'undone', card: Number(m[1]), slot: Number(m[2]), count: m[3] ? Number(m[3]) : null };
-	m = text.match(/^sorter: ([^,]+)(?:, card number (\d+),.*?(\d+) sorted, (\d+) rejected)?/);
-	if (m) return { kind: 'status', state: m[1].trim().toLowerCase(), card: m[2] ? Number(m[2]) : null, counted: m[3] ? Number(m[3]) + Number(m[4]) : null };
-	m = text.match(/^count: (\d+) done, last card \d+ slot \d+, slots ((?:\d+ ){9}\d+)/);
-	if (m) return { kind: 'count', counted: Number(m[1]), perSlot: [0, ...m[2].split(' ').map(Number)] };
+	if (m) return { kind: 'undone', card: Number(m[1]), slot: Number(m[2]), count: m[3] ? Number(m[3]) : null, run };
+	m = text.match(/^sorter: ([^,]+)(?:, run \d+)?(?:, card number (\d+),.*?(\d+) sorted, (\d+) rejected)?/);
+	if (m) return { kind: 'status', state: m[1].trim().toLowerCase().replace(/ run \d+$/, ''), card: m[2] ? Number(m[2]) : null, counted: m[3] ? Number(m[3]) + Number(m[4]) : null, run: run ?? runId(text) };
+	m = text.match(/^count: (?:run \d+, )?(\d+) done, last card (\d+) slot (\d+), slots ((?:\d+ ){9}\d+)/);
+	if (m) return { kind: 'count', counted: Number(m[1]), card: Number(m[2]), slot: Number(m[3]), perSlot: [0, ...m[4].split(' ').map(Number)], run: run ?? runId(text) };
 	m = text.match(/^cards per slot since power-on: ((?:\d+ ){4}\d+) \| ((?:\d+ ){4}\d+)/);
 	if (m) return { kind: 'slots', perSlot: [0, ...`${m[1]} ${m[2]}`.split(' ').map(Number)] };
 	if (text.startsWith('PAUSED')) {
 		m = text.match(/^PAUSED at card (\d+)(?: \((\d+) sorted, (\d+) rejected so far\))?/);
-		return { kind: 'paused', text, card: m ? Number(m[1]) : null, count: m?.[2] ? Number(m[2]) + Number(m[3]) : null };
+		return { kind: 'paused', text, card: m ? Number(m[1]) : null, count: m?.[2] ? Number(m[2]) + Number(m[3]) : null, run };
 	}
+	m = text.match(/^RESTARTED at card (\d+) slot (\d+) \((leaving|tilted)\)/);
+	if (m) return { kind: 'restarted', text, card: Number(m[1]), slot: Number(m[2]), leaving: m[3] === 'leaving', run };
+	// `slot <s>` typed at the board's console (this page never sends it): the drawer's count, nothing of a run.
+	m = text.match(/^Drop into slot (\d+) done: drawer \d+ holds (\d+) cards? now/);
+	if (m) return { kind: 'drawerSet', slot: Number(m[1]), count: Number(m[2]) };
+	if (/^DRAWER FULL \d+: .*Not dropped/.test(text)) return { kind: 'other', text };
+	m = text.match(/^DRAWER FULL (\d+): (\d+) cards?, full at (\d+)\.(?: Card (\d+) still waits)?/);
+	if (m) return { kind: 'drawerFull', text, slot: Number(m[1]), count: Number(m[2]), fullAt: Number(m[3]), card: m[4] ? Number(m[4]) : null };
+	m = text.match(/^drawers: ((?:\d+ ){9}\d+) \| full at ((?:\d+ ){9}\d+)/);
+	if (m) return { kind: 'drawers', fill: [0, ...m[1].split(' ').map(Number)], fullAt: [0, ...m[2].split(' ').map(Number)] };
+	m = text.match(/^drawer (\d+|all): (\d+) cards? (?:each )?now/);
+	if (m) return { kind: 'drawerSet', slot: m[1] === 'all' ? 0 : Number(m[1]), count: Number(m[2]) };
+	if (/^Sorting (\d+ cards?|until stopped)/.test(text)) return { kind: 'started', text, run };
 	m = text.match(/^CHECK drawer (\d+)/);
 	if (m) {
 		const card = text.match(/card (\d+) left/);
 		return { kind: 'check', text, card: card ? Number(card[1]) : null, drawer: Number(m[1]) };
 	}
-	if (text.startsWith('Run finished')) return { kind: 'finished', text };
+	if (text.startsWith('Run finished')) {
+		m = text.match(/(\d+) sorted, (\d+) rejected/);
+		return { kind: 'finished', text, count: m ? Number(m[1]) + Number(m[2]) : null };
+	}
 	m = text.match(/^Resuming at card (\d+)/);
 	if (m) return { kind: 'resuming', card: Number(m[1]) };
 	if (/^(No card is waiting for a slot|The card no longer lies flat|Slots are numbered|to: )/.test(text)) {
@@ -142,6 +186,11 @@ export const command = {
 	homeLevel: () => 'home level',
 	stop: () => 'stop',
 	status: () => 'status',
-	/** Asked of the firmware; not there yet. */
-	count: () => 'count'
+	/** This run's figures and the newest card that counts; answered when idle too. */
+	count: () => 'count',
+	/** The owner has emptied a drawer (or all): the board's count for it starts at 0 again. Moves nothing. */
+	emptied: (slot: number | 'all') => `emptied ${slot}`,
+	/** So many cards lie in the drawer now (after a power-off the board has forgotten). Moves nothing. */
+	drawer: (slot: number, cards: number) => `drawer ${slot} ${Math.max(0, Math.min(250, Math.round(cards)))}`,
+	drawers: () => 'drawers'
 };
