@@ -122,7 +122,7 @@ export interface RunSetup {
 }
 
 const RUN_KEY = 'run-setup-v1';
-export const defaultRunSetup: RunSetup = { onFault: 'stop', twice: true, nameCheck: true, strict: false, orderPass: 0 };
+export const defaultRunSetup: RunSetup = { onFault: 'stop', twice: true, nameCheck: true, strict: true, orderPass: 0 };
 
 export function loadRun(): RunSetup {
 	const saved = read<Partial<RunSetup>>(RUN_KEY);
