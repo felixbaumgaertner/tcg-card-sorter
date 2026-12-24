@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cardById, type Card } from '../cards';
 import { MockMachine } from '../link/mock';
 import { defaultSettings, planCard } from '../sort/planner';
-import { agreeingLook, defaultRun, SortRun, type Look } from './session';
+import { agreeingLook, motion, steady, defaultRun, SortRun, type Look } from './session';
 
 const epic = cardById('rad-154')!; // Epic, two domains
 const common = { ...epic, id: 'x-1', rarity: 'Common', name: 'Plain' } as Card;
@@ -298,8 +298,8 @@ describe('guards of the run', () => {
 		await machine.open();
 		await sorter.start();
 		await go(300);
-		expect(machine.received).toEqual(['sort ask 1', 'stop']);
-		expect(sorter.message).toMatch(/drawer 4 is full.*Empty that drawer/);
+		expect(machine.received).toEqual(['sort ask 1', 'pause']);
+		expect(sorter.message).toMatch(/drawer 4 is full.*Take that drawer out/);
 		full = false;
 		await sorter.resume();
 		await go(600);
@@ -367,6 +367,82 @@ describe('home, resume counted, drop', () => {
 	});
 });
 
+describe('pause for taking a drawer out', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+	const go = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+	const settings = defaultSettings();
+	const plan = (card: Card | null) => planCard(card, 'rarity', settings);
+
+	it('while a card drops: it is finished, then the board pauses; resume goes on', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200 });
+		const sorter = new SortRun(machine, { look: async () => seen(epic), plan }, { ...defaultRun, count: 2 });
+		await machine.open();
+		await sorter.start();
+		await go(150); // card 1 is dropping
+		await sorter.pause();
+		expect(sorter.pausing).toBe(true);
+		expect(sorter.state).toBe('moving'); // not safe yet
+		await go(300);
+		expect(sorter.state).toBe('paused');
+		expect(sorter.pausing).toBe(false);
+		expect(sorter.message).toMatch(/Paused on request/);
+		expect(machine.drawers[4]).toEqual([1]);
+		expect(machine.platform).toBeNull();
+		await sorter.resume();
+		await go(600);
+		expect(sorter.state).toBe('finished');
+		expect(machine.received.filter((l) => l === 'stop')).toEqual([]);
+	});
+
+	it('while looking: the look is thrown away, no answer goes to the paused board', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200 });
+		const sorter = new SortRun(machine, { look: async () => (await new Promise((done) => setTimeout(done, 200)), seen(epic)), plan }, { ...defaultRun, count: 1 });
+		await machine.open();
+		await sorter.start();
+		await go(150);
+		expect(sorter.state).toBe('looking');
+		await sorter.pause();
+		await go(400);
+		expect(sorter.state).toBe('paused');
+		expect(machine.received.filter((l) => l.startsWith('to '))).toEqual([]);
+		expect(machine.platform).toBe(1);
+		await sorter.resume();
+		await go(700);
+		expect(machine.received.filter((l) => l.startsWith('to '))).toEqual(['to 4 2']);
+		expect(sorter.state).toBe('finished');
+	});
+
+	it('the paused board refuses an answer: shown, nothing more is sent', async () => {
+		const lines: string[] = [];
+		const link = { name: 'x', onLine: null as ((l: string) => void) | null, onClose: null, open: async () => {}, close: async () => {}, reconnect: async () => {}, send: async (l: string) => void lines.push(l) };
+		const sorter = new SortRun(link, { look: async () => seen(epic), plan });
+		await sorter.start();
+		link.onLine!('card ready 1');
+		await go(1);
+		link.onLine!("No card is waiting for a slot: the run is paused. 'resume' announces the card again.");
+		await go(1);
+		expect(sorter.state).toBe('paused');
+		expect(sorter.message).toMatch(/did not take the answer/);
+		expect(lines).toEqual(['sort ask', 'to 4 1']);
+	});
+
+	it('a full drawer pauses instead of stopping: the card stays and is announced again', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200 });
+		let full = true;
+		const sorter = new SortRun(machine, { look: async () => seen(epic), plan, full: (d) => full && d === 4 }, { ...defaultRun, count: 1 });
+		await machine.open();
+		await sorter.start();
+		await go(300);
+		expect(machine.received).toEqual(['sort ask 1', 'pause']);
+		expect(machine.platform).toBe(1);
+		full = false;
+		await sorter.resume();
+		await go(600);
+		expect(machine.drawers[4]).toEqual([1]);
+	});
+});
+
 describe('two looks must agree', () => {
 	const feed = (list: Look[]) => {
 		const q = [...list];
@@ -392,5 +468,23 @@ describe('two looks must agree', () => {
 
 	it('hands a fault on at once', async () => {
 		expect((await agreeingLook(feed([seen(epic, ['short'])]))).faults).toEqual(['short']);
+	});
+
+	it('the same card twice does not count while the picture moves', async () => {
+		const a = new Uint8Array(100).fill(100);
+		const b = new Uint8Array(100).fill(130);
+		expect(motion(a, a)).toBe(0);
+		expect(motion(a, b)).toBeCloseTo(30 / 255);
+		expect(steady({ ...seen(epic), thumb: a }, { ...seen(epic), thumb: b })).toBe(false);
+		const looks = [{ ...seen(epic), thumb: a }, { ...seen(epic), thumb: b }, { ...seen(epic), thumb: b }];
+		let n = 0;
+		const got = await agreeingLook(async () => looks[n++]);
+		expect(n).toBe(3);
+		expect(got.card).toBe(epic);
+		// It never settles: no card.
+		n = 0;
+		const never = await agreeingLook(async () => ({ ...seen(epic), moving: true, tag: n++ }), 4);
+		expect(never.card).toBeNull();
+		expect(n).toBe(4);
 	});
 });

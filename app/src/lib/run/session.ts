@@ -26,6 +26,10 @@ export interface Look {
 	ms: number;
 	/** Carried into the run's entry unchanged. */
 	tag?: unknown;
+	/** A small grey copy of the picture, to tell whether the picture moved between two looks. */
+	thumb?: Uint8Array;
+	/** Set by the eyes if they know the picture was moving. */
+	moving?: boolean;
 }
 
 export interface RunSettings {
@@ -101,6 +105,10 @@ export class SortRun {
 	linesLost = 0;
 	/** The board wants `home` (servos not level since power-on): the platform must be empty first. */
 	needsHome = false;
+	/** `pause` was sent and the board has not paused yet: NOT safe to pull a drawer. */
+	pausing = false;
+	/** The last line from the board that the page has no own meaning for (refusals and the like). */
+	lastOther = '';
 	/** Cards the board says it has counted in this run. */
 	boardCount = 0;
 	/** How often the run paused, for whatever reason. */
@@ -187,6 +195,16 @@ export class SortRun {
 	}
 
 	/** `counted`: after "the card did not leave", it fell into its drawer after all. */
+	/** Asks the board to pause after the card in work. A look under way is thrown away. */
+	async pause(): Promise<void> {
+		if (this.linkLost || !['feeding', 'looking', 'moving'].includes(this.state)) return;
+		// A card being looked at stays on the platform; `resume` announces it again.
+		if (this.state === 'looking') this.turn++;
+		this.pausing = true;
+		this.hooks.changed?.();
+		await this.send(command.pause());
+	}
+
 	async resume(counted = false): Promise<void> {
 		if (this.linkLost || this.state !== 'paused') return;
 		this.turn++;
@@ -262,13 +280,17 @@ export class SortRun {
 				this.hooks.changed?.();
 				return;
 			}
+			case 'pausing':
+				this.hooks.changed?.();
+				return;
 			case 'paused':
 				this.turn++;
 				this.pauses++;
+				this.pausing = false;
 				// Keep a CHECK line that came just before; it says where to look. And keep this page's
 				// own reason when the pause is only the answer to its `stop`.
 				if (this.message.startsWith('CHECK')) this.message = `${this.message}\n${event.text}`;
-				else if (!(this.message && event.text.endsWith(': Stopped.'))) this.message = event.text;
+				else if (!(this.message && /: (Stopped|Paused on request)\.$/.test(event.text))) this.message = event.text;
 				this.set('paused');
 				return;
 			case 'finished':
@@ -301,7 +323,8 @@ export class SortRun {
 					this.turn++;
 					this.message = `The machine did not take the answer: ${event.text}`;
 					this.set('paused');
-					await this.send(command.stop());
+					// "...the run is paused": the board stands already, nothing more to send.
+					if (!/the run is paused/.test(event.text)) await this.send(command.stop());
 				}
 				return;
 			case 'locked':
@@ -317,6 +340,7 @@ export class SortRun {
 				this.hooks.changed?.();
 				return;
 			default:
+				if (event.kind === 'other') this.lastOther = event.text;
 				this.hooks.changed?.();
 		}
 	}
@@ -414,10 +438,11 @@ export class SortRun {
 		} else {
 			this.turn++;
 			this.message = entry.full
-				? `Card ${card}: ${entry.reason}. Empty that drawer, take the card out, put it back on the stack, then resume.`
+				? `Card ${card}: ${entry.reason}. Take that drawer out, empty it, put it back, then resume. The card stays on the platform.`
 				: `Card ${card}: ${entry.reason}. Take it out, put it back on the stack, then resume.`;
 			this.set('paused');
-			await this.send(command.stop());
+			// A full drawer: the card may stay where it lies (`pause`); anything else: `stop`.
+			await this.send(entry.full ? command.pause() : command.stop());
 		}
 	}
 
@@ -443,20 +468,39 @@ export class SortRun {
  * a wrong drawer is worse than a rejected card). `once` takes a fresh picture each time.
  * `known`: both must name a card. Gives up after `tries` looks.
  */
-export async function agreeingLook(once: () => Promise<Look>, tries = 4): Promise<Look> {
+export async function agreeingLook(once: () => Promise<Look>, tries = 8, still: (a: Look, b: Look) => boolean = steady): Promise<Look> {
 	let last: Look | null = null;
 	let ms = 0;
 	for (let i = 0; i < tries; i++) {
 		const look = await once();
 		ms += look.ms;
 		if (look.faults?.length) return { ...look, ms };
-		if (look.card && last?.card && last.card.id === look.card.id) return { ...look, ms };
-		// Nothing read twice in a row: no need to try on.
-		if (!look.card && last && !last.card) {
+		// The same card twice is not enough while the picture shakes (the arm swings after a servo step).
+		if (look.card && last?.card && last.card.id === look.card.id && still(last, look)) return { ...look, ms };
+		// Nothing read twice in a row in a steady picture: no need to try on.
+		if (!look.card && last && !last.card && still(last, look)) {
 			last = look;
 			break;
 		}
 		last = look;
 	}
 	return { code: last?.code ?? null, card: null, faults: last?.faults ?? null, ms, tag: last?.tag };
+}
+
+/** Share of the brightness range by which two small grey pictures differ on average. */
+export function motion(a: Uint8Array, b: Uint8Array): number {
+	if (a.length !== b.length || !a.length) return 1;
+	let sum = 0;
+	for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+	return sum / a.length / 255;
+}
+
+/** Above this the picture counts as moving. A guess until measured on the real arm. */
+export const MOTION_LIMIT = 0.012;
+
+/** Two looks show a picture that stood still between them. Looks without a small picture count as still. */
+export function steady(a: Look, b: Look): boolean {
+	if (a.moving || b.moving) return false;
+	if (!a.thumb || !b.thumb) return true;
+	return motion(a.thumb, b.thumb) <= MOTION_LIMIT;
 }

@@ -62,6 +62,8 @@ export type MachineEvent =
 	/** Pairing guard. */
 	| { kind: 'locked'; text: string }
 	| { kind: 'paired' }
+	/** `pause` was taken: the PAUSED line follows when the card in work is done. */
+	| { kind: 'pausing'; text: string }
 	/** The board threw away lines because the phone took them too slowly. */
 	| { kind: 'lost'; lines: number; text: string }
 	| { kind: 'other'; text: string };
@@ -87,6 +89,8 @@ export function parseLine(line: string): MachineEvent {
 	if (m) return { kind: 'resuming', card: Number(m[1]) };
 	if (/^(No card is waiting for a slot|The card no longer lies flat|Slots are numbered|to: card)/.test(text)) return { kind: 'refused', text };
 	if (/^(pair refused|not paired|pair: wrong|LOCKED)/.test(text)) return { kind: 'locked', text };
+	if (text.startsWith('pause:')) return { kind: 'pausing', text };
+	if (text.startsWith('Nothing to pause')) return { kind: 'resumeRefused', text };
 	if (text.startsWith('home needed:')) return { kind: 'home', text };
 	if (/^(A card is still on the tilted platform|Slot \d+:|Cannot sort:|'resume counted' is only|Nothing is paused)/.test(text)) return { kind: 'resumeRefused', text };
 	m = text.match(/^\(Bluetooth: (\d+) lines? lost/);
@@ -102,6 +106,8 @@ export const command = {
 	/** The second number is the card's number from its `card ready` line; the board refuses any other. */
 	to: (slot: number, card: number) => `to ${slot} ${card}`,
 	pair: (code: string) => `pair ${code}`,
+	/** Before a drawer is taken out: the board finishes the card in work, then pauses. */
+	pause: () => 'pause',
 	resume: () => 'resume',
 	/** After "the card did not leave": it fell into its slot after all, count it and go on. */
 	resumeCounted: () => 'resume counted',

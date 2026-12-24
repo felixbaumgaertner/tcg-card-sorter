@@ -24,6 +24,10 @@ export interface EyeFaults {
 	slow: number;
 	/** Chance per look that the connection drops while looking. */
 	drop: number;
+	/** The picture shakes this long after a card arrived, ms (the arm swings). */
+	shakeMs: number;
+	/** Chance per look that the person presses Pause (to take a drawer out). */
+	pause: number;
 }
 
 export interface SimOptions {
@@ -55,7 +59,7 @@ export interface SimOptions {
 
 export const simDefaults = {
 	seed: 1,
-	eyes: { unread: 0.05, misread: 0.03, unlisted: 0.03, crooked: 0.02, double: 0.01, slow: 0.02, drop: 0.01 } as EyeFaults,
+	eyes: { unread: 0.05, misread: 0.03, unlisted: 0.03, crooked: 0.02, double: 0.01, slow: 0.02, drop: 0.01, shakeMs: 0, pause: 0.01 } as EyeFaults,
 	machine: { notFlat: 0.01, jam: 0.01, stuck: 0.01, odd: 0.01, stillSeen: 0.005 } as Partial<MockFaults>,
 	rejectSlot: 0,
 	pairCode: '471100' as string | null,
@@ -133,14 +137,22 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 	let misreads = 0;
 
 	/** One picture: taken now, answered after the look's time. */
+	let lastSeen: number | null = null;
+	let arrivedAt = 0;
 	const once = async (): Promise<Look> => {
 		const physical = machine.platform;
+		if (physical !== lastSeen) {
+			lastSeen = physical;
+			arrivedAt = Date.now();
+		}
+		const moving = Date.now() - arrivedAt < o.eyes.shakeMs;
 		const slow = rnd() < o.eyes.slow;
 		const drop = rnd() < o.eyes.drop;
 		const crooked = rnd() < o.eyes.crooked;
 		const double = rnd() < o.eyes.double;
 		const unread = rnd() < o.eyes.unread;
 		const misread = rnd() < o.eyes.misread;
+		if (rnd() < o.eyes.pause) void run.pause();
 		const ms = slow ? o.slowMs : o.lookMs;
 		if (drop) {
 			await sleep(ms / 2);
@@ -151,15 +163,15 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 		if (physical === null) return { code: null, card: null, faults: ['absent'], ms, tag: physical };
 		if (crooked) return { code: null, card: null, faults: ['crooked'], ms, tag: physical };
 		if (double) return { code: null, card: null, faults: ['double'], ms, tag: physical };
-		if (unread) return { code: null, card: null, faults: [], ms, tag: physical };
+		if (unread) return { code: null, card: null, faults: [], ms, tag: physical, moving };
 		const truth = deck[physical];
-		if (!truth) return { code: 'ZZZ 001/100', card: null, faults: [], ms, tag: physical };
+		if (!truth) return { code: 'ZZZ 001/100', card: null, faults: [], ms, tag: physical, moving };
 		if (misread) {
 			// Never the same wrong card twice in a row, so two looks cannot agree on it.
 			const other = o.list[(o.list.indexOf(truth) + 1 + (misreads++ % 97)) % o.list.length];
-			return { code: other.id.toUpperCase(), card: other, faults: [], ms, tag: physical };
+			return { code: other.id.toUpperCase(), card: other, faults: [], ms, tag: physical, moving };
 		}
-		return { code: truth.id.toUpperCase(), card: truth, faults: [], ms, tag: physical };
+		return { code: truth.id.toUpperCase(), card: truth, faults: [], ms, tag: physical, moving };
 	};
 
 	const plan = (card: Card | null) => planCard(card, o.mode, o.settings, o.prices);

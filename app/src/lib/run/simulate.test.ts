@@ -56,15 +56,31 @@ describe('whole runs against the pretend machine, with faults', () => {
 	it('without a reject drawer every doubtful card stops the machine instead', { timeout: 120_000 }, async () => {
 		const settings = { ...defaultSettings(), rejectDrawer: 0 };
 		// Unlisted cards can never leave the platform then, so none are dealt.
-		const { report, sim } = await play({ cards: 120, mode: 'rarity', seed: 9, settings, eyes: { unread: 0.05, misread: 0.03, unlisted: 0, crooked: 0.02, double: 0.01, slow: 0.02, drop: 0.01 } });
+		const { report, sim } = await play({ cards: 120, mode: 'rarity', seed: 9, settings, eyes: { unread: 0.05, misread: 0.03, unlisted: 0, crooked: 0.02, double: 0.01, slow: 0.02, drop: 0.01, shakeMs: 0, pause: 0.01 } });
 		expect(report.violations).toEqual([]);
 		expect(report.finished).toBe(true);
 		expect(sim.machine.received.some((l) => l === 'stop')).toBe(true);
 	});
 
 	it('a clean run has no pauses and sorts every listed card', { timeout: 60_000 }, async () => {
-		const none = { unread: 0, misread: 0, unlisted: 0, crooked: 0, double: 0, slow: 0, drop: 0 };
+		const none = { unread: 0, misread: 0, unlisted: 0, crooked: 0, double: 0, slow: 0, drop: 0, shakeMs: 0, pause: 0 };
 		const { report } = await play({ cards: 300, mode: 'rarity', seed: 3, eyes: none, machine: { notFlat: 0, jam: 0, stuck: 0, odd: 0, stillSeen: 0 } });
 		expect(report).toMatchObject({ violations: [], pauses: 0, sorted: 300, rejected: 0, finished: true, finishedLine: 'Run finished: 300 sorted, 0 rejected, 0 flagged, 0 pauses.' });
+	});
+
+	it('a shaking picture after each card costs looks, never a wrong drawer', { timeout: 120_000 }, async () => {
+		const none = { unread: 0, misread: 0, unlisted: 0, crooked: 0, double: 0, slow: 0, drop: 0, pause: 0 };
+		const quiet = { notFlat: 0, jam: 0, stuck: 0, odd: 0, stillSeen: 0 };
+		const rows: string[] = [];
+		// One look takes 10 ms here and about 300 ms on the phone: 17 ms stands for 0.5 s, 33 ms for 1 s.
+		for (const shakeMs of [0, 17, 33]) {
+			const { report, sim } = await play({ cards: 300, mode: 'rarity', seed: 3, eyes: { ...none, shakeMs }, machine: quiet });
+			expect(report).toMatchObject({ violations: [], sorted: 300, pauses: 0 });
+			const looks = sim.run.entries.reduce((n, e) => n + e.lookMs, 0) / 300 / 10;
+			rows.push(`shake ${shakeMs} ms: ${looks.toFixed(2)} looks per card`);
+			if (shakeMs === 0) expect(looks).toBe(2);
+			else expect(looks).toBeGreaterThan(2);
+		}
+		if (process.env.REPORT) console.log(rows.join('; '));
 	});
 });

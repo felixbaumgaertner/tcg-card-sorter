@@ -90,6 +90,8 @@
 			linkLost: run.linkLost,
 			locked: run.locked,
 			needsHome: run.needsHome,
+			pausing: run.pausing,
+			lastOther: run.lastOther,
 			boardCount: run.boardCount,
 			linesLost: run.linesLost,
 			last: last ? { ...last } : null,
@@ -183,6 +185,18 @@
 	let camera = $state<Camera | null>(null);
 	const known = (code: PrintedCode) => cardByPrint(code.set, code.number, code.total) !== undefined;
 
+	/** A 48 × 64 grey copy of the picture: two of them tell whether the picture moved (the arm swings after a servo step). */
+	function small(pic: ImageData): Uint8Array {
+		const out = new Uint8Array(48 * 64);
+		for (let y = 0; y < 64; y++) {
+			for (let x = 0; x < 48; x++) {
+				const i = (Math.floor(((y + 0.5) * pic.height) / 64) * pic.width + Math.floor(((x + 0.5) * pic.width) / 48)) * 4;
+				out[y * 48 + x] = (pic.data[i] * 299 + pic.data[i + 1] * 587 + pic.data[i + 2] * 114) / 1000;
+			}
+		}
+		return out;
+	}
+
 	/** One look through the camera: does the card lie right, and what is it. */
 	async function cameraLook(): Promise<Look> {
 		if (!setup || !camera || !video) throw new Error('camera or dock set-up missing');
@@ -191,16 +205,18 @@
 		// Never an old picture: a stalled camera would show the previous card.
 		await nextFrame(video);
 		const pic = grab(video);
+		const thumb = small(pic);
 		const dock = dockFor(setup, pic.width, pic.height);
 		const geometry = setup.empty ? checkTopView(topView(pic, dock, setup.geometry), dock, setup.empty, setup.geometry) : null;
-		if (geometry && !geometry.ok) return { code: null, card: null, faults: geometry.faults, ms: performance.now() - t0 };
+		if (geometry && !geometry.ok) return { code: null, card: null, faults: geometry.faults, ms: performance.now() - t0, thumb };
 		const found = await readDock(pic, dock, models, { ...setup.dock, known });
 		const c = found.code;
 		return {
 			code: c ? `${c.set} ${c.number}${c.total ? `/${c.total}` : ''}` : null,
 			card: c ? (cardByPrint(c.set, c.number, c.total) ?? null) : null,
 			faults: geometry ? [] : null,
-			ms: performance.now() - t0
+			ms: performance.now() - t0,
+			thumb
 		};
 	}
 
@@ -339,7 +355,7 @@
 		await run.drop();
 	}
 
-	async function act(what: 'start' | 'stop' | 'resume' | 'counted') {
+	async function act(what: 'start' | 'stop' | 'resume' | 'counted' | 'pause') {
 		if (!run) return;
 		error = null;
 		try {
@@ -350,6 +366,7 @@
 				await run.start();
 			} else if (what === 'stop') await run.stop();
 			else if (what === 'counted') await run.resume(true);
+			else if (what === 'pause') await run.pause();
 			else await run.resume();
 		} catch (e) {
 			error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
@@ -469,6 +486,19 @@
 				<p class="steps">Take any card off the platform. Then the two servos are set level; the first time after switching on they jump.</p>
 				{#if view.needsHome}<p class="why">{view.message}</p>{/if}
 				<button class="main big" onclick={home}>Platform is empty: set level</button>
+			{:else if view.pausing}
+				<h2>Wait…</h2>
+				<p class="steps">The machine finishes the card in work. Do NOT pull a drawer yet.</p>
+			{:else if view.state === 'paused' && /Paused on request|is full/.test(view.message)}
+				<h2>{view.last?.full ? `Drawer ${view.message.match(/drawer (\d+) is full/)?.[1] ?? ''} is full` : 'Paused: drawers may come out now'}</h2>
+				<p class="steps">Take the drawer out, empty it, push it back in, and say which one. A card on the platform stays there. Resume only when every drawer is back.</p>
+				<div class="row centre">
+					{#each tiles.filter((t) => t.count > 0) as t (t.drawer)}
+						<button onclick={() => emptied(t.drawer)}>I emptied drawer {t.drawer} ({t.count})</button>
+					{/each}
+				</div>
+				<p class="why">{view.message}</p>
+				<button class="main big" onclick={() => confirm('All drawers are back in?') && act('resume')}>All drawers are in: resume</button>
 			{:else if view.state === 'paused'}
 				{#if true}
 					<h2>
@@ -507,11 +537,14 @@
 						<div class="note">{view.state === 'looking' ? 'looking…' : view.state === 'moving' ? 'dropping…' : 'feeding…'}</div>
 					</div>
 				</div>
+				<button class="main big" onclick={() => act('pause')}>Pause / take a drawer out</button>
 				<button class="big" onclick={() => act('stop')}>Stop</button>
 			{/if}
 		</section>
 	{/if}
 	{#if error}<p class="bad">{error}</p>{/if}
+	{#if view?.lastOther && !going}<p class="note">Machine: {view.lastOther}</p>{/if}
+	{#if going}<p class="warn">Never pull a drawer while the machine runs: there is no drawer sensor, the card would be lost. Press Pause first.</p>{/if}
 	{#if connected && simSeed === null && linkKind !== 'mock' && eyes === 'pretend'}<p class="bad">PRETEND CAMERA: the drawers are random, nothing is read.</p>{/if}
 	{#if connected && !twice}<p class="warn">"Two reads must agree" is off: one misread is enough for a wrong drawer.</p>{/if}
 

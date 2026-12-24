@@ -65,8 +65,9 @@ export const defaultMock: MockOptions = {
 
 type State = 'IDLE' | 'FEED' | 'ASK' | 'MOVE' | 'PAUSED';
 
+const ON_REQUEST = 'Paused on request.';
 const LOST = 'The Bluetooth connection to the phone was lost.';
-const HOME_NEEDED = "home needed: the servos have not been set level since power-on (or 'servo off'), nobody knows where they stand. Empty the platform, then 'home' (or BOOT): both servos JUMP to level, the gate first.";
+const HOME_NEEDED = "home needed: the servos have not been set level since power-on (or 'servo off'), nobody knows where they stand. Empty the platform, then 'home' (or BOOT): both servos JUMP to level together.";
 const RESUME_HINT = "  'resume' goes on with the same card number; a new 'sort' starts afresh.";
 
 export class MockMachine implements MachineLink {
@@ -111,6 +112,10 @@ export class MockMachine implements MachineLink {
 	private homed = false;
 	/** The pause came from a card that did not leave the tilted platform. */
 	private stuckPause = false;
+	/** `pause` came; pause as soon as the card in work is finished. */
+	private pausePending = false;
+	/** After stop or pause a waiting card takes no `to`; `resume` announces it again. */
+	private noTo = false;
 	/** The phone is gone; pause as soon as the card in work is finished. */
 	private lostPending = false;
 	private timer: ReturnType<typeof setTimeout> | null = null;
@@ -189,7 +194,7 @@ export class MockMachine implements MachineLink {
 		if (!this.paired && word !== 'stop') return this.say("not paired: send 'pair <code>' first (the code is on the board's USB line)", true);
 		if (word === 'home') {
 			this.homed = true;
-			return this.say("First 'home' since power-on: the servos JUMP to level at their own speed, gate now, platform in 0.4 s.");
+			return this.say("First 'home' since power-on: both servos JUMP to level together, at their own speed.");
 		}
 		if (word === 'drop') {
 			if (this.state !== 'PAUSED') return this.say('Nothing is paused.');
@@ -197,6 +202,16 @@ export class MockMachine implements MachineLink {
 			return this.say("The paused run is forgotten. The servos stand where they are: 'home' levels them (gate first).");
 		}
 		if (this.options.needHome && !this.homed && ['sort', 'to', 'resume'].includes(word)) return this.say(HOME_NEEDED);
+		if (word === 'pause') {
+			if (!this.busy) return this.say('Nothing to pause: no sort is running.');
+			this.say("pause: the card in work is finished, then the run pauses (line 'PAUSED at card ...').");
+			if (this.state === 'ASK') {
+				this.noTo = true;
+				return this.pause(ON_REQUEST, false);
+			}
+			this.pausePending = true;
+			return;
+		}
 		if (word === 'sort' && args[0] === 'ask') this.startAsk(Math.max(0, Number(args[1] ?? 0) || 0));
 		else if (word === 'to') this.answer(line, Number(args[0]), args[1] === undefined ? null : Number(args[1]));
 		else if (word === 'resume') this.resume(args[0] === 'counted');
@@ -227,6 +242,7 @@ export class MockMachine implements MachineLink {
 	private pauseSelf(why: string, stuck = false) {
 		this.clear();
 		this.lostPending = false;
+		this.pausePending = false;
 		this.stuckPause = stuck;
 		this.state = 'PAUSED';
 		this.pauses++;
@@ -254,6 +270,7 @@ export class MockMachine implements MachineLink {
 
 	private beginCard(spinUp = false) {
 		this.timedOut = false;
+		this.noTo = false;
 		this.no = ++this.serial;
 		if (this.platform !== null) {
 			return this.pauseSelf("A card lies on the platform, so no new card is fed. Take it off, put it back on the stack, then 'resume'.");
@@ -290,6 +307,10 @@ export class MockMachine implements MachineLink {
 				this.lostPending = false;
 				return this.pause(LOST, false);
 			}
+			if (this.pausePending) {
+				this.noTo = true;
+				return this.pause(ON_REQUEST, false);
+			}
 			if (this.options.askToMs > 0) {
 				this.after(this.options.askToMs, () => {
 					this.waitingSlot = true;
@@ -305,6 +326,7 @@ export class MockMachine implements MachineLink {
 			this.refused.push({ line, answer });
 			this.say(answer);
 		};
+		if (this.state === 'PAUSED' && this.waitingSlot && this.noTo) return refuse("No card is waiting for a slot: the run is paused. 'resume' announces the card again.");
 		if (!(this.state === 'ASK' || (this.state === 'PAUSED' && this.waitingSlot))) return refuse('No card is waiting for a slot.');
 		if (!Number.isInteger(slot) || slot < 1 || slot > 10) return refuse('Slots are numbered 1 to 10 (1-5 L side, 6-10 R side).');
 		// Over Bluetooth the card number must be there.
@@ -352,10 +374,11 @@ export class MockMachine implements MachineLink {
 			}
 			count();
 			if (this.total > 0 && this.idx >= this.total) return this.endOfRun();
-			if (this.lostPending) {
+			if (this.lostPending || this.pausePending) {
+				const why = this.lostPending ? LOST : ON_REQUEST;
 				this.lostPending = false;
 				this.state = 'FEED'; // between two cards
-				return this.pause(LOST, false);
+				return this.pause(why, false);
 			}
 			this.beginCard();
 		});
@@ -368,6 +391,7 @@ export class MockMachine implements MachineLink {
 
 	private stop() {
 		if (!this.busy) return this.say('Stopped.');
+		this.noTo = true;
 		this.pause('Stopped.', true);
 	}
 
@@ -403,6 +427,7 @@ export class MockMachine implements MachineLink {
 			this.say(`card done ${this.no} slot ${this.target} | ${this.options.cycleMs} ms | ${this.total > 0 ? `${this.idx} of ${this.total}` : `${this.idx} so far`}`);
 		}
 		this.stuckPause = false;
+		this.noTo = false;
 		if (this.total > 0 && this.idx >= this.total) return this.endOfRun();
 		// A card that waited for its slot and still lies flat is announced again, under a new number.
 		if (this.waitingSlot && this.platform !== null) {

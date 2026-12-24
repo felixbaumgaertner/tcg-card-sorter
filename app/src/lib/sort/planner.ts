@@ -92,7 +92,8 @@ export function defaultSettings(): Settings {
 	return {
 		rejectDrawer: 10,
 		// Guess, to be set to the real drawers: four big ones, the rest smaller.
-		capacity: [100, 100, 50, 50, 50, 100, 100, 50, 50, 50],
+		// Cautious first numbers (an audit's advice); change them on the sort page once the real drawers are known.
+		capacity: [80, 80, 40, 40, 40, 80, 80, 40, 40, 40],
 		domain: [
 			...DOMAINS.map((key, i) => ({ key, drawer: i + 1 })),
 			{ key: 'multi', drawer: 7 },

@@ -26,6 +26,8 @@ export interface Inventory {
 	log: LogRow[];
 	/** drawers[1..10]: indexes into `log` of the cards that lie in each drawer now. */
 	drawers: number[][];
+	/** Every time a drawer was emptied: when, which, how many cards it held. */
+	emptied?: { time: number; drawer: number; cards: number }[];
 }
 
 export const emptyInventory = (): Inventory => ({ log: [], drawers: Array.from({ length: 11 }, () => []) });
@@ -37,8 +39,10 @@ export function addRow(inv: Inventory, row: LogRow): void {
 }
 
 /** The drawer was taken out and emptied. The log keeps its cards. */
-export function emptyDrawer(inv: Inventory, drawer: number): void {
-	if (drawer >= 1 && drawer <= 10) inv.drawers[drawer] = [];
+export function emptyDrawer(inv: Inventory, drawer: number, time = Date.now()): void {
+	if (!(drawer >= 1 && drawer <= 10)) return;
+	if (inv.drawers[drawer].length) (inv.emptied ??= []).push({ time, drawer, cards: inv.drawers[drawer].length });
+	inv.drawers[drawer] = [];
 }
 
 export interface DrawerState {

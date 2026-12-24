@@ -96,7 +96,10 @@ by `e2e/sim-run.cjs` (needs playwright-core and a built site served by `vite pre
 | 8 | Lines lost or overtaken over Bluetooth | Lines are joined at the new-line sign; `card ready` overtaking `card done` is booked right; the board's count (`k of total`) is shown beside the page's. A lost `card ready` only costs a pause. |
 | 9 | The card lies crooked, short, or a second card peeks out | Lies-right check before reading (needs the empty platform from the dock set-up; the page warns if it is missing). Crooked: stop, or reject drawer if set so. A double: always stop. |
 | 10 | Two cards exactly on top of each other | NOT caught by the phone. Owner's decision for now: accepted. |
-| 11 | A drawer is full and the card bounces | A card for a full drawer stops the machine ("empty drawer N"); capacities are set on `/sort`. Tiles turn amber at 90 %. |
+| 11 | A drawer is full and the card bounces | A card for a full drawer pauses the machine ("drawer N is full", the card stays on the platform); capacities are set on `/sort`. Tiles turn amber at 90 %. |
+| 11a | A drawer is pulled out while the machine runs (there is no drawer sensor; the card is lost or lands elsewhere) | "Pause / take a drawer out" sends `pause`; the page says "Wait" until the board's `Paused on request` line, only then "drawers may come out"; "I emptied drawer N" resets and logs the count; resume only after confirming all drawers are back. A full drawer goes the same way. Not enforceable: the owner pulling a drawer without pausing. |
+| 11b | The picture shakes after a servo step (the arm is soft) and a blurred frame is misread | Two looks only agree if the picture did not move between them (`steady`, 48 × 64 grey copies, limit `MOTION_LIMIT` is a guess until measured on the arm). Costs about the shake time per card: 2 looks without shake, 4 with 0.5 s, 6 with 1 s (emulated). |
+| 11c | An answer reaches a board that paused meanwhile | The page sends no `to` once it asked for a pause or saw PAUSED; the board refuses one anyway ("... the run is paused") and the page then only shows that. |
 | 12 | A number that is no drawer | Only whole numbers 1 to 10 are ever sent (`session.ts`, tested); the board refuses others too. |
 | 13 | The sort mode or the pass is changed in mid-run | Both are locked while a run is paused; the tables are read once when the page opens. |
 | 14 | Broken tables (ranges the wrong way round, no ranges, value lines not rising) | Start is refused with the reason. |
@@ -121,7 +124,7 @@ needs 3 if the page knows it from a session log.
 | 1,000 | 619 | 4 | 4,000 | 3 |
 | 3,000 | 1,023 | 4 | 12,000 | 4 |
 
-A drawer holds 50 or 100 cards, so in these runs a drawer runs full 16 / 46 / 158 times and the
+With drawers of 50 or 100 cards (the page now starts at 40 / 80, so more often) a drawer runs full 16 / 46 / 158 times in these runs and the
 page stops for it. The tests play the passes and check the final order (also with piles turned over).
 Not known yet: in which order the cards of a real drawer lie; the page has a switch for it.
 
