@@ -16,13 +16,15 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { cards, type Card } from '../cards';
 import sample from '../data/prices.sample.json';
 import { BleLink, UART_RX } from '../link/ble';
-import { parseLine } from '../link/link';
+import { parseLine, PROTO } from '../link/link';
+import { plainLine } from '../link/plain';
 import { drawerInPass, gathering, goalOrder, places, planPasses } from '../sort/passes';
 import { defaultSettings, passBySet, planCard, type Mode, type Plan, type Prices } from '../sort/planner';
 import { agreeingLook, defaultRun, SortRun, type Entry, type Look, type RunSettings } from './session';
 
 const ON = process.env.CROSS === '1';
-const STRICT = process.env.CROSS_STRICT === '1';
+// Strict unless CROSS_STRICT=0: no wrong booking is set aside by the audit, and the test sends no `count` for the page.
+const STRICT = process.env.CROSS_STRICT !== '0';
 const T = Number(process.env.CROSS_TIMEOUT ?? 120_000);
 
 interface HostState {
@@ -259,7 +261,7 @@ class Bench {
 		const boot = this.host.cmd('boot').join('\n');
 		this.code = boot.match(/pairing code (\d{6})/)?.[1] ?? '';
 		// What the owner does once on the built machine: hub on, the three sensors calibrated.
-		// (the board's drawer limits are on, 98 / 48: the person empties a drawer when the page says it is full)
+		// (the board's drawer limits are on, 98 each: the person empties a drawer when the page says it is full)
 		// ('confirmed': the direction test of the first moves is taken as done; the board lets only 'confirm ...' set that)
 		this.host.cmd('confirmed');
 		for (const l of ['set hub 1', 'set s1_empty 400', 'set s1_card 2900', 'set cl_empty 400', 'set cl_card 2900', 'set cr_empty 400', 'set cr_card 2900', `set ble_guard ${o.guard === false ? 0 : 1}`, ...(o.board ?? []), 'save'])
@@ -382,9 +384,16 @@ class Bench {
 		const lines = this.radio.lines;
 		const at = lines.findLastIndex((l) => l.startsWith('PAUSED'));
 		// (only the pause that is on the screen now, and only while its card is not booked)
-		const hint = at >= 0 && run.message.startsWith(lines[at].slice(0, 30)) && run.entries.at(-1)?.doneSlot === null && lines.slice(at).some((l) => /If it (has fallen into|fell into|falls into|lies in|is in) (slot|drawer) \d+.*'resume counted'|into drawer \d+ by hand and 'resume counted'/.test(l));
+		// (a card the board rejected by itself, crooked or moved, was never asked for: the page has no entry for it
+		//  until its `card done`; the person then knows it by the board's own line "Card N was leaving for slot S")
+		const pausedNo = at >= 0 ? Number(lines[at].match(/^PAUSED at card (\d+)/)?.[1] ?? NaN) : NaN;
+		const inWork = run.entries.findLast((e) => e.card === pausedNo);
+		const unbooked = inWork ? inWork.doneSlot === null : run.entries.at(-1)?.doneSlot !== null || run.entries.length === 0;
+		const hint = at >= 0 && run.message.startsWith(lines[at].slice(0, 30)) && unbooked && lines.slice(at).some((l) => /If it (has fallen into|fell into|falls into|lies in|is in) (slot|drawer) \d+.*'resume counted'|into drawer \d+ by hand and 'resume counted'/.test(l));
 		// The person looks into the drawer: only a card that really lies there is confirmed.
-		const lastTag = run.entries.at(-1)?.tag;
+		const booked = new Set([...this.archive, ...run.entries].filter((e) => e.doneSlot !== null).map((e) => e.tag));
+		const lastLanded = st.landed.at(-1)?.[0];
+		const lastTag = inWork ? inWork.tag : lastLanded !== undefined && !booked.has(lastLanded) ? lastLanded : undefined;
 		const fellByItself = hint && st.platform.length === 0 && st.path.length === 0 && st.landed.some(([id]) => id === lastTag);
 		// "Platform and gate stay as they are: look into the pipe and the drawers": nothing is taken out then.
 		// "... it is counted. If it still hangs at the gate, push it down": a counted card is not taken out either.
@@ -413,15 +422,32 @@ class Bench {
 	}
 
 	/** The board has no run any more (it restarted): the person presses Start for the cards that are left. */
+	unsureSeen: string[] = [];
 	async restart() {
 		const run = this.run;
 		const st = this.host.state();
 		const left = st.stack.length + st.platform.length + st.path.length;
 		if (left === 0) return;
-		this.archive.push(...run.entries);
+		// (the page may put a Start off until the board has said its wording: its list then stays for a moment,
+		//  and a second Start must not file the same entries twice)
+		for (const e of run.entries) if (!this.archive.includes(e)) this.archive.push(e);
 		run.settings = { ...run.settings, count: left };
 		await run.start();
 		await this.wait(150);
+		// Firmware review 6: after a power cut in a run the board refuses every start until the drawers are named. The
+		// page stops with plain words and the person answers: the page's counts are right (small counts), or all emptied.
+		if (run.state === 'idle' && run.unsureRefused && run.countsUnsure) {
+			this.unsureSeen.push(run.message);
+			const counts = new Array<number>(11).fill(0);
+			for (const e of new Set([...this.archive, ...run.entries])) if (e.doneSlot !== null) counts[e.doneSlot]++;
+			const small = Math.max(...counts) <= 5 && this.unsureSeen.length % 2 === 1;
+			// (the connection may fall in this very moment: then nothing counts as said, and the refusal comes again)
+			if (await run.nameUnsure(small ? counts : null)) {
+				await this.wait(150);
+				await run.start();
+				await this.wait(150);
+			}
+		}
 		if (run.needsLevel || run.needsHome || run.state === 'idle') {
 			this.host.cmd('take');
 			await this.wait(300);
@@ -478,7 +504,7 @@ class Bench {
 	}
 
 	entries(): Entry[] {
-		return [...this.archive, ...this.run.entries];
+		return [...this.archive, ...this.run.entries.filter((e) => !this.archive.includes(e))];
 	}
 
 	/** Everything that must not be: empty = the page's book and the machine's drawers agree. */
@@ -707,17 +733,153 @@ describe.skipIf(!ON)('the page against the real firmware (cross-test)', () => {
 	});
 
 	it("a count the board takes back ('card undone'): the page takes it back too", { timeout: T }, async () => {
-		// Every card of drawer 3 "leaves at an unusual time" (a window nobody can meet): counted, pause.
-		// The third card still hangs under the gate bar; the person presses Resume at once, the gate
-		// pushes it back onto the platform: the board prints `card undone`.
-		const b = make({ cards: 4, plan: () => ({ drawer: 3, kind: 'sorted', reason: 'test', row: '' }), board: ['set slot3_lmin 1', 'set slot3_lmax 2'] });
-		b.expected = [/gate CLOSED ON card/];
-		b.host.cmd('fault card 2 hang 4000');
+		// (Firmware review 4, 2026-12-29: a card that "leaves at an unusual time" is not counted before its pause any
+		// more, so that road to `card undone` is gone.) The card counted last stays on probation until the next one
+		// lies flat: card 2 falls back into the pipe after it was counted, before sensor 1 sees the next card: the board
+		// prints `card undone` and pauses at card 2 again.
+		const b = make({ cards: 4, plan: () => ({ drawer: 3, kind: 'sorted', reason: 'test', row: '' }) });
+		b.host.cmd(`fault card 2 fallback ${process.env.CROSS_FB ?? '875'}`);
 		await whole(b, 200_000);
+		if (process.env.REPORT) console.log(b.radio.lines.join('\n'));
 		expect(b.radio.lines.some((l) => /^card undone \d+ slot 3/.test(l)), 'no card undone line').toBe(true);
 		expect(b.run.entries.some((e) => e.undone), 'the page did not take the count back').toBe(true);
 		expect(b.audit()).toEqual([]);
 		expect(b.host.state().landed.length).toBe(4);
+	});
+
+	// Hold rule (firmware, 2026-12-29): cards that stay in reach of the corner sensors (far band, to about 7 mm) for a
+	// while after leaving them. The gate waits; no pause, nothing for the page to do, every card counted once.
+	it('cards that linger at the slot mouth and then leave: the gate waits, no pause, all counted', { timeout: T }, async () => {
+		const b = make({ cards: 8, plan: byMode('rarity') });
+		for (const [card, ms] of [[2, 300], [3, 600], [5, 150], [6, 900]]) b.host.cmd(`fault card ${card} linger ${ms}`);
+		const finished = await whole(b, 300_000);
+		expect(b.pauses, b.pauses.join(' | ')).toEqual([]);
+		expect(b.audit()).toEqual([]);
+		expect(finished, b.run.message).toBe(true);
+		expect(b.host.state().landed.length).toBe(8);
+	});
+
+	// Fall-back rule, firmware review of 2026-12-29 (A4): the card DID reach its drawer, a corner only read its tail for
+	// 30 ms on the platform's way level. The board pauses ("After the drop a card is still seen ... NOT counted"), 'resume'
+	// with nothing read asks where it went, 'resume counted' books it: the page ends with every card in its drawer.
+	it('a card that reached its drawer but is read once more on the way level: asked, then counted', { timeout: T }, async () => {
+		const b = make({ cards: 8, plan: byMode('rarity') });
+		expect(b.host.cmd('fault card 3 tail 30')).toEqual([]);
+		const finished = await whole(b, 300_000);
+		expect(b.pauses.some((p) => /After the drop a card is read at the platform/.test(p)), `pauses: ${JSON.stringify(b.pauses)}`).toBe(true);
+		expect(b.run.log.some((l) => l === '> resume counted'), 'no resume counted').toBe(true);
+		expect(b.audit()).toEqual([]);
+		expect(finished, b.run.message).toBe(true);
+		expect(b.host.state().landed.length).toBe(8);
+	});
+
+	// App review 1, item 3: the card was COUNTED before the pause (a stop just after it left), and the fall-back watch
+	// of the levelling after `resume` reads its tail: `card undone <n>`, pause "After the drop a card is still seen".
+	// The card lies in its drawer. The page asks, the person finds nothing in the pipe, the board asks "gone from the
+	// platform: in drawer n?", "count it" sends `resume counted`, and the board's SECOND `card done <n>` is taken.
+	it('a count taken back for a card that lies in its drawer: asked, counted again with the same number, every card in its list', { timeout: T }, async () => {
+		const b = make({ cards: 6, plan: byMode('rarity') });
+		expect(b.host.cmd('fault card 3 tail 30')).toEqual([]);
+		let done = false;
+		b.onStep = (x) => {
+			if (done || x.host.state().landed.length < 3 || x.host.state().fw !== 'CLOSE') return;
+			done = true;
+			x.host.usb('stop');
+		};
+		const finished = await whole(b, 300_000);
+		const lines = b.radio.lines;
+		if (process.env.REPORT) console.log(lines.filter((l) => /^(card (done|undone)|PAUSED|  |Card |Resuming)/.test(l)).join('\n') + '\nLOG ' + b.run.log.filter((l) => /^> (resume|stop|drop)/.test(l)).join(' | '));
+		expect(done).toBe(true);
+		const undone = lines.map((l) => l.match(/^card undone (\d+) /)?.[1]).filter(Boolean);
+		expect(undone.length, 'the board took no count back').toBe(1);
+		// the same card number was counted twice by the board, and once by the page
+		expect(lines.filter((l) => new RegExp(`^card done ${undone[0]} `).test(l)).length).toBe(2);
+		expect(b.run.log.some((l) => l === '> resume counted'), 'no resume counted').toBe(true);
+		expect(b.audit()).toEqual([]);
+		expect(b.run.doubts).toEqual([]);
+		expect(finished, b.run.message).toBe(true);
+		expect(b.host.state().landed.length).toBe(6);
+	});
+
+	// Firmware after its third review (2026-12-29): a stop while the card is leaving; Resume while that card is still
+	// read at the platform is refused ("A card is still read at the platform ... Nothing moved."). The page keeps the
+	// pause as it was and shows the board's words; nothing goes to the red list for it; the run ends with every card booked.
+	it('Resume while the card of the pause is still read at the platform: refused, the pause stands, then every card in its list', { timeout: T }, async () => {
+		const b = make({ cards: 6, plan: byMode('rarity') });
+		// the stop comes in the first moment of the gate's opening: the gate is still shut within 5 degree, the card
+		// lies on both corners of the tilted platform
+		let done = false;
+		b.person = false;
+		await b.connect();
+		await b.home();
+		await b.run.start();
+		expect(await b.go(() => b.host.state().landed.length >= 2 && ['TILT', 'SLIDE'].includes(b.host.state().fw), 120_000), b.run.message).toBe(true);
+		for (let i = 0; i < 3000 && !done; i++) {
+			await b.step(2);
+			if (b.host.state().fw !== 'OPEN') continue;
+			done = true;
+			b.host.usb('stop');
+		}
+		expect(done, b.host.state().fw).toBe(true);
+		expect(await b.go(() => b.run.state === 'paused', 60_000), b.run.message).toBe(true);
+		await b.wait(300);
+		const red = b.run.doubts.length;
+		const pause = b.run.message.split('\n')[0];
+		await b.run.resume(false, false);
+		await b.wait(400);
+		if (process.env.REPORT) console.log(b.radio.lines.slice(-8).join('\n') + '\nMSG ' + b.run.message);
+		expect(b.radio.lines.some((l) => /^A card is still read at the platform: it lies on it, in a slot mouth or in the pipe/.test(l)), b.radio.lines.slice(-6).join(' / ')).toBe(true);
+		expect(b.run.state).toBe('paused');
+		expect(b.run.message).toMatch(/^A card is still read at the platform/);
+		expect(b.run.message).toContain(pause);
+		expect(b.run.doubts.length).toBe(red);
+		b.person = true;
+		expect(await b.go(() => b.run.state === 'finished', 300_000), b.run.message).toBe(true);
+		expect(b.audit()).toEqual([]);
+		expect(b.host.state().landed.length).toBe(6);
+	});
+
+	// A single drop typed at the board's console ('slot 4'), and the board restarts while its card is leaving: at the
+	// next connection the board says "RESTARTED during the drop into slot 4: ...". No card of the page: a note, no red
+	// list; the run that follows books every card, and the note is gone with it.
+	it('the board restarts during a single drop typed at its console: the page shows the note, the next run is clean', { timeout: T }, async () => {
+		const b = make({ cards: 6, plan: byMode('rarity') });
+		await b.connect();
+		await b.home();
+		const fed = b.host.usb('feed');
+		for (let i = 0; i < 400 && b.host.state().platform.length === 0; i++) await b.step();
+		expect(b.host.state().platform.length, fed.join(' / ')).toBe(1);
+		await b.wait(300);
+		const said = b.host.usb('slot 4');
+		let at = '';
+		for (let i = 0; i < 600 && !at; i++) {
+			await b.step(5);
+			const fw = b.host.state().fw;
+			if (fw === 'LEAVE' || fw === 'OPEN') at = fw;
+		}
+		expect(at, said.join(' / ')).not.toBe('');
+		b.host.cmd('reset wdt');
+		b.restarts++;
+		b.radio.lost(false);
+		await b.wait(1500);
+		expect(await b.reconnect()).toBe(true);
+		b.run.reconnected();
+		await b.wait(200);
+		if (!b.run.paired) await b.run.pair(b.code);
+		await b.wait(3000);
+		if (process.env.REPORT) console.log(b.radio.lines.slice(-10).join('\n') + '\nLOG ' + b.run.log.slice(-14).join(' / ') + '\nUSB ' + b.host.usb('status').join(' / ').slice(0, 900) + '\nNOTE ' + b.run.restartNote + '\nSTATE ' + JSON.stringify(b.host.state()).slice(0, 400));
+		expect(b.run.restartNote).toMatch(/^RESTARTED during the drop into slot 4: the board restarted/);
+		expect(b.run.doubts).toEqual([]);
+		// the person looks, as the note says: the card of the drop is taken out of the machine or lies in drawer 4
+		const dropped = b.host.state().landed.length;
+		b.host.cmd('take');
+		await b.home();
+		await b.run.start();
+		expect(await b.go(() => b.run.state === 'finished', 300_000), b.run.message).toBe(true);
+		expect(b.run.restartNote).toBe('');
+		expect(b.run.doubts).toEqual([]);
+		expect(b.run.entries.filter((e) => e.doneSlot !== null).length).toBe(6 - dropped);
+		expect(b.host.state().landed.length).toBe(6);
 	});
 
 	it("'resume counted' after a card that fell by itself: booked where it lies", { timeout: T }, async () => {
@@ -746,11 +908,19 @@ describe.skipIf(!ON)('the page against the real firmware (cross-test)', () => {
 			{ name: 'a card stops in the rollers', faults: ['fault card 3 jam 30'], pause: /feeder stopped|Sensor 1 sees a card|rollers/i },
 			{ name: 'the corner sensors disagree (card lies crooked)', faults: ['fault card 3 left'], pause: /not flat|corner/i },
 			{ name: 'the same with a reject slot on the board', faults: ['fault card 3 right'], pause: /./, board: ['set reject_slot 10'] },
-			{ name: 'a card stops short of the end stop', faults: ['fault card 3 short 20'], pause: /not flat|did not arrive|no sensor|corner/i },
-			{ name: 'a double, 25 mm apart (the feeder sees it)', faults: ['fault card 3 double'], pause: /feeder stopped/i },
+			{ name: 'a card stops short of the end stop', faults: ['fault card 3 short 20'], pause: /not flat|did not arrive|no sensor|corner|No card reached the platform/i },
+			{ name: 'a double, 25 mm apart (the feeder sees it)', faults: ['fault card 3 double'], pause: /feeder stopped|A second card came in behind this one/i },
 			{ name: 'a double, nearly exactly stacked (only the phone sees it)', faults: ['fault card 3 double 2'], pause: /double|two cards/i },
 			{ name: 'a card that does not leave', faults: ['fault card 3 stick2'], pause: /did not leave/ },
-			{ name: 'a card that leaves only at the steeper retry', faults: ['fault card 3 stick1'], pause: /./ }
+			{ name: 'a card that leaves only at the steeper retry', faults: ['fault card 3 stick1'], pause: /./ },
+			// firmware 2026-12-27 (far_chk): a card curled along its length sticks in the slot mouth; the board stops where it stands
+			{ name: 'a card sticks in the slot mouth, both corners see it far only', faults: ['fault card 3 mouth 1'], pause: /card in the slot mouth/ },
+			{ name: 'a card sticks in the slot mouth, one side still on its corner', faults: ['fault card 3 mouth 2'], pause: /card in the slot mouth/ },
+			{ name: 'a card shows over a corner when the closing gate meets it', faults: ['fault card 3 mouth 3'], pause: /card in the slot mouth/ },
+			// firmware 2026-12-29 (fallback_ms): a card that left and falls back into the pipe is read by the corners while the
+			// gate closes (far only, platform at its slot: the mouth pause, the gate stops at once) or on the way to level
+			{ name: 'a card falls back into the pipe while the gate closes', faults: ['fault card 3 fallback 60'], pause: /card in the slot mouth/ },
+			{ name: 'a card falls back into the pipe as the platform comes level', faults: ['fault card 5 fallback 450'], pause: /After the drop a card is read at the platform/ }
 		];
 		for (const c of cases) {
 			it(c.name, { timeout: T }, async () => {
@@ -788,6 +958,9 @@ describe.skipIf(!ON)('the page against the real firmware (cross-test)', () => {
 		it('a safety stop just after the card left: it is counted before the PAUSED line', { timeout: T }, async () => {
 			for (const fw of ['CLOSE', 'RETURN', 'LEAVE', 'OPEN']) {
 				const b = make({ cards: 6, plan: byMode('rarity') });
+				// (12 degree shell: with releases of 24 / 25 the model's card is gone before the open move ends, the step
+				// LEAVE lasts one tick and the 20 ms look never meets it; a card that takes 400 ms to leave keeps it open)
+				if (fw === 'LEAVE') for (let i = 1; i <= 6; i++) b.host.cmd(`fault card ${i} leave 400`);
 				let done = false;
 				b.onStep = (x) => {
 					if (done || x.host.state().landed.length < 2 || x.host.state().fw !== fw) return;
@@ -825,6 +998,7 @@ describe.skipIf(!ON)('the page against the real firmware (cross-test)', () => {
 		for (const [why, fw] of [['brownout', 'TILT'], ['brownout', 'LEAVE'], ['wdt', 'ASK'], ['poweron', 'ASK'], ['poweron', 'TILT'], ['poweron', 'FEED'], ['panic', 'SLIDE']]) {
 			it(`the board restarts (${why}) while the card is in step ${fw}`, { timeout: T }, async () => {
 				const b = make({ cards: 8, plan: byMode('rarity') });
+				if (fw === 'LEAVE') for (let i = 1; i <= 8; i++) b.host.cmd(`fault card ${i} leave 400`);   // (see the safety-stop test above)
 				let done = false;
 				b.onStep = (x) => {
 					if (done) return;
@@ -839,6 +1013,17 @@ describe.skipIf(!ON)('the page against the real firmware (cross-test)', () => {
 				const finished = await whole(b, 400_000);
 				expect(done).toBe(true);
 				expect(b.audit()).toEqual([]);
+				if (why === 'poweron') {
+					// Firmware review 6 (2026-12-31): after a power cut in a run the drawer counts are UNSURE and the board
+					// starts nothing until the owner has named them ('emptied all', or 'drawer <slot> <n>' each). The page
+					// stops with plain words (and the board's line), the person confirms the page's counts, the start is
+					// repeated and the run ends as after any other restart; nothing is sent before the person's word.
+					expect(b.unsureSeen.length).toBeGreaterThanOrEqual(1);
+					expect(b.unsureSeen[0]).toMatch(/lost power in the middle of a run.*I emptied all pockets.*DRAWER COUNTS UNSURE since the power cut \(drawer 1 2 3 4 5 6 7 8 9 10\)/);
+					expect(b.run.countsUnsure).toBe(false);
+					const usb = b.host.usb('drawers');
+					expect(usb.slice(usb.findLastIndex((l) => l.startsWith('drawers:'))).join(' / ')).not.toMatch(/UNSURE/);
+				}
 				expect(finished, b.run.message).toBe(true);
 				expect(b.host.state().landed.length).toBe(8);
 			});
@@ -1087,6 +1272,64 @@ describe.skipIf(!ON)('the page against the real firmware (cross-test)', () => {
 		});
 	});
 
+	describe('the wording check (hello / proto), fail closed', () => {
+		const said = (b: { radio: Radio }) => b.radio.wrote.map((d) => new TextDecoder().decode(d)).join('').split('\n');
+
+		it('the page says hello on every connection, the board answers, the run goes; ask_to_ms is read from status', { timeout: T }, async () => {
+			const b = make({ cards: 4, plan: byMode('rarity'), board: ['set ask_to_ms 12000'] });
+			await b.connect();
+			await b.wait(300);
+			const sent = said(b);
+			expect(sent.filter((l) => /^hello /.test(l))).toEqual([`hello ${PROTO}`]);
+			expect(sent.findIndex((l) => /^hello /.test(l))).toBeGreaterThan(sent.findIndex((l) => /^pair /.test(l)));
+			expect(b.radio.lines).toContain(`proto ${PROTO}`);
+			expect(b.run.boardProto).toBe(PROTO);
+			await b.home();
+			await b.link.send('status');
+			await b.wait(600);
+			const at = b.radio.lines.findIndex((l) => l.startsWith('sorter:'));
+			expect(b.radio.lines.slice(0, at)).toContain(`proto ${PROTO}`);
+			expect(b.radio.lines).toContain('ask_to_ms 12000');
+			expect(b.run.askToMs).toBe(12000);
+			await b.run.start();
+			expect(await b.go(() => b.run.state === 'finished', 120_000)).toBe(true);
+			expect(b.audit()).toEqual([]);
+			expect(b.host.state().landed.length).toBe(4);
+			// a new connection: the hello of the old one does not count, the page says it again by itself
+			b.radio.lost();
+			await b.wait(300);
+			expect(await b.reconnect()).toBe(true);
+			b.run.reconnected();
+			await b.wait(60);
+			expect(b.run.boardProto).toBe(null);
+			await b.run.pair(b.code);
+			await b.wait(400);
+			expect(said(b).filter((l) => /^hello /.test(l)).length).toBe(2);
+			expect(b.run.boardProto).toBe(PROTO);
+		});
+
+		it('a page that says no hello (older page) starts nothing on the board, and a wrong number neither', { timeout: T }, async () => {
+			const b = make({ cards: 3, plan: byMode('rarity'), run: { needProto: false } });
+			await b.connect();
+			await b.home();
+			expect(said(b).some((l) => /^hello/.test(l))).toBe(false);
+			await b.run.start();
+			await b.wait(3000);
+			expect(b.radio.lines.some((l) => /^Not started: the phone page sent no 'hello <version>' on this connection, this firmware speaks version \d+: load the page anew or update the firmware$/.test(l))).toBe(true);
+			expect(b.host.state().landed.length).toBe(0);
+			expect(b.radio.lines.some((l) => /^card ready/.test(l))).toBe(false);
+			expect(b.run.state).toBe('idle');
+			expect(b.run.message).toMatch(/Nothing moved/);
+			await b.link.send(`hello ${PROTO + 1}`);
+			await b.wait(300);
+			await b.link.send('sort ask 3');
+			await b.wait(1500);
+			expect(b.radio.lines).toContain(`Not started: the phone page speaks version ${PROTO + 1}, this firmware ${PROTO}: load the page anew or update the firmware`);
+			expect(b.host.state().landed.length).toBe(0);
+			expect(b.radio.lines.some((l) => /^card ready/.test(l))).toBe(false);
+		});
+	});
+
 	it('every line the board sends in these runs has a meaning for the page, and none is longer than the board promises', { timeout: 300_000 }, async () => {
 		const b = make({ cards: 40, plan: byMode('rarity'), unlisted: 0.1, seed: 9, board: ['set reject_slot 10'] });
 		const rnd = rng(77);
@@ -1103,7 +1346,11 @@ describe.skipIf(!ON)('the page against the real firmware (cross-test)', () => {
 			}
 		}
 		if (process.env.REPORT) console.log('lines without a meaning for the page:\n' + [...other].map(([k, n]) => `${n} x ${k}`).join('\n') + `\nlongest line: ${longest.length} characters`);
-		// The board's line buffer is 250 characters; the page keeps up to 2000.
+		// A line that is neither parsed nor on the list of lines the page knowingly only shows (link/plain.ts) fails here.
+		const unknown = [...new Set(b.radio.lines.filter((l) => parseLine(l).kind === 'other' && !plainLine(l.replace(/^>\s?/, ''))).map((l) => l.replace(/\d+/g, 'N')))];
+		expect(unknown, 'board lines the page neither reads nor lists as plain').toEqual([]);
+		expect(other.size).toBeGreaterThan(5);
+		// The board cuts its lines to 250 characters; the page keeps up to 2000.
 		expect(longest.length).toBeLessThanOrEqual(250);
 		expect(b.audit()).toEqual([]);
 	});

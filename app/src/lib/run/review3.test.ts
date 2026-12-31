@@ -3,7 +3,7 @@
 // whatever the owner presses and whenever the board restarts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cardById } from '../cards';
-import { parseLine, type MachineLink } from '../link/link';
+import { parseLine, PROTO, protoMismatch, type MachineLink } from '../link/link';
 import { MockMachine } from '../link/mock';
 import { defaultSettings, planCard } from '../sort/planner';
 import { defaultRun, SortRun, type Look } from './session';
@@ -21,6 +21,8 @@ class Wire implements MachineLink {
 	async close() {}
 	async reconnect() {}
 	async send(line: string) {
+		// The board's answer to the page's first line (firmware: console.cpp 'hello'); not kept in `sent`.
+		if (line.startsWith('hello ')) return void queueMicrotask(() => this.onLine?.('proto 1'));
 		this.sent.push(line);
 	}
 	says(line: string) {
@@ -206,7 +208,7 @@ describe('third review and browser run: no fallen card is lost', () => {
 		await go(20 + 5 + 80);
 		await run.stop();
 		await go(400);
-		expect(run.log.some((l) => /is back on the platform after the stop: it is NOT counted\. Take it out from the top, back on the stack, then 'resume'\. If it falls into slot 4 after all: 'resume counted'\./.test(l))).toBe(true);
+		expect(run.log.some((l) => /is read at the platform again after the stop: it is NOT counted\. Take it out \(platform, slot mouth, or pipe: look in from above\), back on the stack, then 'resume'\. If it falls into slot 4 after all: 'resume counted'\./.test(l))).toBe(true);
 		machine.takeCardOff();
 		machine.options.faults.cameBack = 0;
 		await run.resume(false, true);
@@ -214,5 +216,129 @@ describe('third review and browser run: no fallen card is lost', () => {
 		expect(run.message).not.toMatch(/is gone from the platform/);
 		expect(run.state).not.toBe('paused');
 		expect(run.doubts.length).toBe(0);
+	});
+});
+
+describe('page and board speak the same wording (`proto <n>`)', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+	const go = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+	const look = async (): Promise<Look> => ({ code: epic.id, card: epic, faults: [], ms: 5 });
+
+	it('the line is understood; the same number is no problem', () => {
+		expect(parseLine(`proto ${PROTO}`)).toMatchObject({ kind: 'proto', version: PROTO });
+		expect(protoMismatch(null)).toBe(''); // (no line yet: the session decides, see below)
+		expect(protoMismatch(PROTO)).toBe('');
+		expect(protoMismatch(PROTO + 1)).toMatch(/page is older.*Load the page anew/s);
+		expect(protoMismatch(PROTO - 1)).toMatch(/firmware is older.*Update the machine's firmware/s);
+	});
+
+	it('a board with another wording: no run starts, nothing is sent, the reason is shown', async () => {
+		const machine = new MockMachine({ feedMs: 20, cycleMs: 30, stack: 3, needHome: false, proto: PROTO + 1 });
+		const run = new SortRun(machine, { look, plan }, fast);
+		await machine.open();
+		await run.afterConnect();
+		await go(10);
+		expect(run.boardProto).toBe(PROTO + 1);
+		await run.start();
+		await go(200);
+		expect(run.state).toBe('idle');
+		expect(run.message).toMatch(/No run is started/);
+		expect(machine.received.some((l) => l.startsWith('sort'))).toBe(false);
+		// The board is flashed, the phone connects again: the new answer counts.
+		machine.options.proto = PROTO;
+		run.reconnected();
+		await run.afterConnect();
+		await go(10);
+		expect(run.protoProblem).toBe('');
+		await run.start();
+		await go(200);
+		expect(machine.dropped.length).toBeGreaterThan(0);
+	});
+
+	// Review 6, finding 10: the check fails CLOSED.
+	it('older firmware that gives no answer to hello: nothing starts, nothing is resumed, nothing is taken over', async () => {
+		const machine = new MockMachine({ feedMs: 20, cycleMs: 30, stack: 3, needHome: false, proto: null });
+		const run = new SortRun(machine, { look, plan }, fast);
+		await machine.open();
+		await run.afterConnect();
+		expect(machine.hellos).toEqual([`hello ${PROTO}`]);
+		// While the answer is awaited, Start waits with it.
+		await run.start();
+		await go(100);
+		expect(run.protoWaiting).toBe(true);
+		expect(machine.received.some((l) => l.startsWith('sort'))).toBe(false);
+		await go(2000);
+		expect(run.boardProto).toBeNull();
+		expect(run.protoProblem).toMatch(/did not answer.*firmware is older than this page/s);
+		expect(run.message).toBe(run.protoProblem);
+		// The Start that waited is not carried out later, and a new one is refused.
+		await run.start();
+		await go(500);
+		expect(run.state).toBe('idle');
+		expect(machine.received.some((l) => l.startsWith('sort'))).toBe(false);
+		run.adopt();
+		expect(run.state).toBe('idle');
+	});
+	it('Start before the answer came: it is carried out when the board says the same number', async () => {
+		const machine = new MockMachine({ feedMs: 20, cycleMs: 30, stack: 3, needHome: false });
+		const run = new SortRun(machine, { look, plan }, fast);
+		await machine.open();
+		await run.start(); // no afterConnect: the session says hello by itself
+		expect(machine.hellos).toEqual([`hello ${PROTO}`]);
+		await go(300);
+		expect(machine.dropped.length).toBeGreaterThan(0);
+	});
+	it('Resume after a reconnect waits for the new answer too, and is refused on another number', async () => {
+		const machine = new MockMachine({ feedMs: 20, cycleMs: 30, stack: 6, needHome: false });
+		const run = new SortRun(machine, { look, plan }, fast);
+		await machine.open();
+		await run.afterConnect();
+		await go(5);
+		await run.start();
+		await go(60);
+		machine.drop();
+		await go(20);
+		expect(run.linkLost).toBe(true);
+		// The board comes back with other firmware.
+		machine.options.proto = PROTO + 1;
+		await machine.reconnect();
+		run.reconnected();
+		await run.afterConnect();
+		await go(20);
+		const before = machine.received.length;
+		await run.resume();
+		await go(200);
+		expect(machine.received.slice(before).some((l) => l.startsWith('resume'))).toBe(false);
+		expect(run.message).toMatch(/No run is started/);
+	});
+	it('the board itself refuses a page that said no hello, and the page shows that plainly', async () => {
+		const machine = new MockMachine({ feedMs: 20, cycleMs: 30, stack: 3, needHome: false });
+		// A page from before the check: it sends no hello.
+		const run = new SortRun(machine, { look, plan }, { ...fast, needProto: false });
+		await machine.open();
+		await run.start();
+		await go(200);
+		expect(machine.refused.at(-1)?.answer).toMatch(/^Not started: the phone page sent no 'hello <version>'/);
+		expect(machine.dropped.length).toBe(0);
+		expect(run.state).toBe('idle');
+		expect(run.message).toMatch(/do not speak the same wording/);
+	});
+	it('the board says how long it waits for a drawer: the page keeps its reading inside that time, and refuses a time too short to read in', async () => {
+		const machine = new MockMachine({ feedMs: 20, cycleMs: 30, stack: 3, needHome: false, askToMs: 5000 });
+		const run = new SortRun(machine, { look, plan }, { ...defaultRun });
+		await machine.open();
+		await run.afterConnect();
+		await go(10);
+		expect(run.askToMs).toBe(5000);
+		expect(run.budgetMs).toBe(3000);
+		expect(run.hardMs).toBe(4250);
+		machine.options.askToMs = 1500;
+		await run.askStatus();
+		await go(10);
+		expect(run.askToProblem).toMatch(/waits only 1\.5 s/);
+		await run.start();
+		await go(100);
+		expect(machine.received.some((l) => l.startsWith('sort'))).toBe(false);
 	});
 });

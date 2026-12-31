@@ -50,6 +50,32 @@ export function emptyDrawer(inv: Inventory, drawer: number, time = Date.now()): 
 }
 
 /** A booked card turned out to lie in another drawer (the board's later word): the row follows. */
+/** What `emptyDrawers` took out, for taking the tap back. */
+export interface Emptied {
+	rows: Record<number, number[]>;
+	marks: number;
+}
+
+/** Several drawers emptied at one tap; returns what is needed to undo it. */
+export function emptyDrawers(inv: Inventory, drawers: number[], time = Date.now()): Emptied {
+	const rows: Record<number, number[]> = {};
+	const before = inv.emptied?.length ?? 0;
+	for (const d of drawers) {
+		if (!(d >= 1 && d <= 10)) continue;
+		rows[d] = [...inv.drawers[d]];
+		emptyDrawer(inv, d, time);
+	}
+	return { rows, marks: (inv.emptied?.length ?? 0) - before };
+}
+
+/** The tap was a mistake: the cards lie in the drawers again, under any card that fell since. */
+export function undoEmptied(inv: Inventory, undo: Emptied): void {
+	for (const [d, rows] of Object.entries(undo.rows)) inv.drawers[Number(d)] = [...rows, ...inv.drawers[Number(d)].filter((n) => !rows.includes(n))];
+	if (undo.marks > 0 && inv.emptied) inv.emptied.splice(Math.max(0, inv.emptied.length - undo.marks), undo.marks);
+	undo.rows = {};
+	undo.marks = 0;
+}
+
 export function moveRow(inv: Inventory, row: LogRow, drawer: number): void {
 	const n = inv.log.indexOf(row);
 	if (n < 0 || !(drawer >= 1 && drawer <= 10)) return;

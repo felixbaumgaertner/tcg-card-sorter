@@ -30,8 +30,14 @@ describe('the sequence as a witness', () => {
 		expect(s.take('f')).toBe(true);
 		// Not more than two in a row on the list's word.
 		expect(s.take('g')).toBe(false);
+		// One sure read after them is not "the last 4 cards read with certainty": the count begins anew.
 		s.sure('g');
-		expect(s.take('h')).toBe(true);
+		expect(s.trusted).toBe(false);
+		expect(s.take('h')).toBe(false);
+		for (const id of ['h', 'i']) s.sure(id);
+		expect(s.trusted).toBe(false);
+		s.sure('j');
+		expect(s.run).toBe(4);
 	});
 	it('an unread card, a missing card, a card seen again: the word is withdrawn until it is in step again', () => {
 		const s = new Sequence(list);
@@ -144,8 +150,9 @@ describe('evidence for the expected card', () => {
 		const next = c('ogn-046-298');
 		const far = c('sfd-120-221');
 		const unsure = { code: [line('OGN·045/298', [6])], name: null };
-		expect(singleOut([want, far], unsure, cards, new Set([want.id, far.id])).card).toBe(want);
-		expect(singleOut([want, next, far], unsure, cards, new Set([want.id, next.id, far.id]))).toMatchObject({ card: null, why: expect.stringMatching(/OGN-046-298 is expected close by/) });
+		// (review 6: a look-alike need not be expected close by to lie here; it is ruled out by the code or not at all)
+		expect(singleOut([want, far], unsure, cards, new Set([want.id, far.id]))).toMatchObject({ card: null, why: expect.stringMatching(/looks alike and is not ruled out/) });
+		expect(singleOut([want, next, far], unsure, cards, new Set([want.id, next.id, far.id])).card).toBeNull();
 		// With every digit sure it is told from the neighbour.
 		expect(singleOut([want, next], { code: [line('OGN·045/298', [0])], name: null }, cards, new Set([want.id, next.id])).card).toBe(want);
 	});
@@ -176,8 +183,12 @@ describe('evidence for the expected card', () => {
 		const alike = lookalikeCards(want).find((l) => twinCards(l).length === 0)!;
 		const far = c('sfd-120-221');
 		const read = { code: [], name: null, weak: want };
-		expect(singleOut([want, far], read, cards, new Set([want.id, far.id])).card).toBe(want);
+		// The reader's reading alone never rules out the card it mixes this one up with, listed close by or not.
+		expect(singleOut([want, far], read, cards, new Set([want.id, far.id])).card).toBeNull();
 		expect(singleOut([want, alike], read, cards, new Set([want.id, alike.id])).card).toBeNull();
+		// With the differing digit read with certainty it is the expected card.
+		const head = `${want.set}·${want.id.split('-')[1].toUpperCase()}/${want.id.split('-')[2] ?? ''}`;
+		expect(singleOut([want, far], { ...read, code: [line(head)] }, cards, new Set([want.id, far.id])).card).toBe(want);
 		expect(all.has(want.id)).toBe(true);
 	});
 });

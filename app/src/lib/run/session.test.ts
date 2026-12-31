@@ -126,7 +126,7 @@ describe('sorting run against the pretend machine', () => {
 		await sorter.resume();
 		await vi.advanceTimersByTimeAsync(10);
 		expect(sorter.state).toBe('paused');
-		expect(sorter.message).toMatch(/^A card is still on the tilted platform/);
+		expect(sorter.message).toMatch(/^A card is still read at the tilted platform and the gate is open/);
 		expect(machine.received.at(-1)).toBe('resume');
 		machine.takeCardOff();
 		// The card is gone: the board asks whether it was taken out or fell; the page answers from the button pressed.
@@ -145,7 +145,8 @@ describe('sorting run against the pretend machine', () => {
 		await vi.advanceTimersByTimeAsync(1);
 		expect(sorter.entries[0].mismatch).toBe(true);
 		expect(sorter.state).toBe('paused');
-		expect(machine.received.at(-1)).toBe('stop');
+		// (the pretend machine never counted this made-up line: its PAUSED line says 0, and the page asks `count` for the drawers)
+		expect(machine.received.filter((l) => l !== 'count').at(-1)).toBe('stop');
 	});
 
 	it('a camera failure stops the machine', async () => {
@@ -230,7 +231,7 @@ describe('guards of the run', () => {
 	it('lines that overtake each other over Bluetooth do not upset the counts', async () => {
 		const lines: string[] = [];
 		const link = { name: 'x', onLine: null as ((l: string) => void) | null, onClose: null, open: async () => {}, close: async () => {}, reconnect: async () => {}, send: async (l: string) => void lines.push(l) };
-		const sorter = new SortRun(link, { look: async () => seen(epic), plan });
+		const sorter = new SortRun(link, { look: async () => seen(epic), plan }, { ...defaultRun, needProto: false });
 		await sorter.start();
 		link.onLine!('card ready 1');
 		await go(1);
@@ -282,8 +283,232 @@ describe('guards of the run', () => {
 		await go(500);
 		expect(s2.state).toBe('paused');
 		expect(s2.message).toMatch(/^CHECK drawer 4 and its neighbours 3 and 5.*\n.*PAUSED/s);
+		// firmware 51cef40: not counted before the pause; the owner says where it is
+		expect(s2.entries[0]).toMatchObject({ doneSlot: null, check: expect.stringMatching(/^CHECK/) });
+		expect(s2.ask).toBe('leaving');
+		expect(s2.checkOpen).toBe(4);
+		m2.options.faults = { ...m2.options.faults, odd: 0 };
+		await s2.resume(true);
+		await go(50);
 		expect(s2.entries[0]).toMatchObject({ doneSlot: 4, check: expect.stringMatching(/^CHECK/) });
 		expect(s2.summary()).toMatchObject({ sorted: 1, flagged: 1 });
+	});
+
+	it('firmware review 5: the last card comes back after "Run finished": the run is open again, the card stays booked until Resume finds it still read; taken off, it is sorted anew', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200, stack: 5, faults: { fallLate: 1 } });
+		const sorter = new SortRun(machine, { look: async () => seen(epic), plan }, { ...defaultRun, count: 1 });
+		await machine.open();
+		await sorter.start();
+		await go(320);
+		expect(sorter.state).toBe('finished');
+		expect(sorter.entries[0].doneSlot).toBe(4);
+		await go(250);
+		expect(sorter.state).toBe('paused');
+		expect(sorter.message).toMatch(/A corner sensor read something after the run had ended \(card 1 coming back, or a hand\): the run is open again/);
+		expect(sorter.entries[0].doneSlot).toBe(4); // a reading alone changes no count
+		expect(sorter.finishedLine).toBe('');
+		machine.options.faults = { ...machine.options.faults, fallLate: 0 };
+		// Resume while the card is still read: the count is taken back, the pause stands
+		await sorter.resume();
+		await go(30);
+		expect(sorter.state).toBe('paused');
+		expect(sorter.message).toMatch(/^A card is still read at the platform/);
+		expect(sorter.entries[0].doneSlot).toBe(null);
+		expect(sorter.summary().perDrawer[4]).toBe(0);
+		machine.takeCardOff();
+		await sorter.resume(false, true);
+		await go(900);
+		expect(sorter.state).toBe('finished');
+		expect(sorter.summary().perDrawer[4]).toBe(1);
+		expect(machine.drawers[4].length).toBe(1);
+		expect(sorter.entries.filter((e) => e.doneSlot === 4).length).toBe(1);
+		expect(sorter.doubts.length).toBe(0);
+	});
+
+	it('firmware review 5: only a hand after "Run finished": the machine asks about slot mouth and pipe; "No" keeps the card counted and the run ends again', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200, stack: 5, faults: { fallLate: 1, hand: 1 } });
+		const sorter = new SortRun(machine, { look: async () => seen(epic), plan }, { ...defaultRun, count: 1 });
+		await machine.open();
+		await sorter.start();
+		await go(600);
+		expect(sorter.state).toBe('paused');
+		expect(sorter.placeAsk).toBe(null);
+		machine.options.faults = { ...machine.options.faults, fallLate: 0 };
+		await sorter.resume();
+		await go(30);
+		expect(sorter.state).toBe('paused');
+		expect(sorter.placeAsk).toEqual({ card: 1, drawer: 4, afterRun: true });
+		expect(sorter.entries[0].doneSlot).toBe(4);
+		await sorter.answerPlace(false);
+		await go(300);
+		expect(machine.received.at(-1)).toBe('resume counted');
+		expect(sorter.state).toBe('finished');
+		expect(sorter.entries[0].doneSlot).toBe(4);
+		expect(sorter.summary().perDrawer[4]).toBe(1);
+		expect(sorter.doubts.length).toBe(0);
+	});
+
+	it('firmware review 5: a corner sensor read something during a pause: "I took a card out of a drawer mouth or the pipe" takes the count back, and the card is not on the red list', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200, stack: 5 });
+		const sorter = new SortRun(machine, { look: async () => seen(epic), plan }, { ...defaultRun, count: 3 });
+		await machine.open();
+		await sorter.start();
+		await go(320); // card 1 is counted
+		machine.options.faults = { ...machine.options.faults, jam: 1 }; // the next card does not arrive: a pause while card 1 is still watched
+		await go(400);
+		machine.options.faults = { ...machine.options.faults, jam: 0 };
+		expect(sorter.state).toBe('paused');
+		const booked = sorter.entries.filter((e) => e.doneSlot === 4).length;
+		expect(booked).toBeGreaterThan(0);
+		machine.handOver();
+		await go(5);
+		await sorter.resume();
+		await go(30);
+		expect(sorter.state).toBe('paused');
+		const ask = sorter.placeAsk!;
+		expect(ask.drawer).toBe(4);
+		// the owner did take it out of the pipe: it is back on the stack
+		machine.stack.unshift(machine.drawers[4].pop()!);
+		await sorter.answerPlace(true);
+		await go(1500);
+		expect(sorter.state).toBe('finished');
+		expect(sorter.entries.find((e) => e.card === ask.card)!.doneSlot).toBe(null);
+		expect(sorter.doubts.length).toBe(0);
+		expect(sorter.summary().perDrawer[4]).toBe(3);
+		expect(machine.drawers[4].length).toBe(3);
+	});
+
+	it('firmware review 5: the drawer limit of the machine is set, saved and read back; refused while cards are sorted', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200, stack: 5, caps: [0, 6, 6, 6, 12, 12, 6, 6, 6, 12, 12] });
+		const sorter = new SortRun(machine, { look: async () => seen(epic), plan }, { ...defaultRun, count: 2 });
+		await machine.open();
+		await sorter.start();
+		await go(150);
+		expect(sorter.boardDrawers!.fullAt.slice(1)).toEqual([6, 6, 6, 12, 12, 6, 6, 6, 12, 12]);
+		expect(await sorter.setLimit(4, 50)).toBe(false);
+		expect(sorter.limitNote).toMatch(/only while it is paused or not sorting/);
+		await go(900);
+		expect(sorter.state).toBe('finished');
+		expect(await sorter.setLimit(4, 40)).toBe(true);
+		await go(20);
+		expect(machine.received.slice(-3)).toEqual(['set cap4 40', 'save', 'drawers']);
+		expect(sorter.boardDrawers!.fullAt[4]).toBe(40);
+		expect(sorter.limitNote).toMatch(/^Drawer 4 is full at 40 cards now/);
+		expect(sorter.state).toBe('finished');
+	});
+
+	it('firmware 51cef40: a second card came in: nothing is booked, the first Resume is refused once with the machine\'s question, the second goes on', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200, stack: 5, faults: { second: 1 } });
+		const sorter = new SortRun(machine, { look: async () => seen(epic), plan }, { ...defaultRun, count: 1 });
+		await machine.open();
+		await sorter.start();
+		await go(320);
+		expect(sorter.state).toBe('paused');
+		expect(sorter.message).toMatch(/A second card came in behind this one/);
+		expect(sorter.ask).toBe('unknown');
+		expect(sorter.entries.every((e) => e.doneSlot === null)).toBe(true);
+		// review 5: a `to` typed now is refused by the board
+		await machine.send('to 4 1');
+		await go(5);
+		expect(machine.refused.at(-1)!.answer).toMatch(/^No card is waiting for a slot: a second card came in\./);
+		expect(sorter.state).toBe('paused');
+		machine.takeCardOff();
+		machine.options.faults = { ...machine.options.faults, second: 0 };
+		await sorter.resume(false, true);
+		await go(20);
+		expect(sorter.state).toBe('paused');
+		expect(sorter.message).toMatch(/^A second card came in\. Is EVERY card out of/);
+		await sorter.resume(false, true);
+		await go(600);
+		expect(sorter.state).toBe('finished');
+		expect(machine.drawers[4].length).toBe(1);
+		expect(sorter.summary().perDrawer[4]).toBe(1);
+	});
+
+	it('firmware 51cef40: a card that left at an unusual time and lies in the neighbour drawer is counted there', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200, stack: 5, faults: { odd: 1 } });
+		const sorter = new SortRun(machine, { look: async () => seen(epic), plan }, { ...defaultRun, count: 1 });
+		await machine.open();
+		await sorter.start();
+		await go(500);
+		expect(sorter.checkOpen).toBe(4);
+		expect(sorter.summary().perDrawer[4]).toBe(0);
+		await sorter.countElsewhere(5);
+		await go(100);
+		if (process.env.DBG) console.log(sorter.log.join('\n'), JSON.stringify(sorter.entries[0]), JSON.stringify(sorter.summary().perDrawer));
+		expect(sorter.state).toBe('finished');
+		expect(sorter.summary().perDrawer[4]).toBe(0);
+		expect(sorter.summary().perDrawer[5]).toBe(1);
+	});
+
+	it('`slot n` and `feed` typed at the machine\'s console in the middle of a run and at a pause: refused, the run and its lists are untouched', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200, stack: 5 });
+		const sorter = new SortRun(machine, { look: async () => seen(epic), plan }, { ...defaultRun, count: 3 });
+		const said: string[] = [];
+		const page = machine.onLine;
+		machine.onLine = (l) => (said.push(l), page?.(l));
+		await machine.open();
+		await sorter.start();
+		await go(150); // card 1 is on its way down
+		await machine.send('slot 3');
+		await machine.send('feed');
+		await machine.send('feed 5');
+		await go(5);
+		expect(said.filter((l) => l === "Sorting is running. Type 'stop' first.").length).toBe(3);
+		expect(['feeding', 'looking', 'moving']).toContain(sorter.state);
+		// ... and while the next card is being fed (the page waits for `card ready`): the page must not take the refusal for its own
+		for (let i = 0; i < 60 && sorter.state !== 'feeding'; i++) await go(5);
+		expect(sorter.state).toBe('feeding');
+		await machine.send('slot 3');
+		await go(5);
+		expect(sorter.state).toBe('feeding');
+		await go(200);
+		await sorter.pause();
+		await go(400);
+		expect(sorter.state).toBe('paused');
+		const message = sorter.message;
+		// (firmware of 2026-12-31: `slot n` over a paused run is refused too)
+		await machine.send('slot 3');
+		await go(5);
+		expect(said.at(-1)).toBe("A run is paused: 'resume' it or 'drop' it first, then 'slot 3'. Nothing moved.");
+		expect(sorter.message).toBe(message);
+		await machine.send('feed');
+		await go(5);
+		expect(said.at(-1)).toMatch(/^A sort is paused \(the platform may be tilted, the gate open\)/);
+		expect(sorter.state).toBe('paused');
+		expect(sorter.message).toBe(message);
+		await sorter.resume();
+		await go(1500);
+		expect(sorter.state).toBe('finished');
+		expect(machine.drawers[3]).toEqual([]);
+		expect(machine.drawers[4].length).toBe(3);
+		expect(sorter.summary().perDrawer[4]).toBe(3);
+		expect(sorter.doubts.length).toBe(0);
+	});
+
+	it('a card that stays in the pipe over several Resumes: each is refused with the machine\'s words, nothing is booked or lost meanwhile', async () => {
+		const machine = new MockMachine({ feedMs: 100, cycleMs: 200, stack: 5, faults: { stillSeen: 1 } });
+		const sorter = new SortRun(machine, { look: async () => seen(epic), plan }, { ...defaultRun, count: 2 });
+		await machine.open();
+		await sorter.start();
+		await go(500);
+		expect(sorter.state).toBe('paused');
+		expect(sorter.message).toMatch(/After the drop a card is read at the platform; this card was NOT counted/);
+		machine.options.faults = { ...machine.options.faults, stillSeen: 0 };
+		machine.takeCardOff();
+		machine.stillRead = 3; // a card lies in the pipe: the corners read it whatever is done on the platform
+		for (let i = 0; i < 3; i++) {
+			await sorter.resume(false, true);
+			await go(30);
+			expect(sorter.state).toBe('paused');
+			expect(sorter.message).toMatch(/^A card is still read at the platform: it lies on it, in a slot mouth or in the pipe \(look in from above\)/);
+			expect(sorter.entries.every((e) => e.doneSlot === null)).toBe(true);
+		}
+		await sorter.resume(false, true);
+		await go(1500);
+		expect(sorter.state).toBe('finished');
+		expect(machine.drawers[4].length).toBe(2);
+		expect(sorter.summary().perDrawer[4]).toBe(2);
 	});
 
 	it('a refused answer stops the run instead of leaving it hanging', async () => {
@@ -433,7 +658,7 @@ describe('pause for taking a drawer out', () => {
 	it('the paused board refuses an answer: shown, nothing more is sent', async () => {
 		const lines: string[] = [];
 		const link = { name: 'x', onLine: null as ((l: string) => void) | null, onClose: null, open: async () => {}, close: async () => {}, reconnect: async () => {}, send: async (l: string) => void lines.push(l) };
-		const sorter = new SortRun(link, { look: async () => seen(epic), plan });
+		const sorter = new SortRun(link, { look: async () => seen(epic), plan }, { ...defaultRun, needProto: false });
 		await sorter.start();
 		link.onLine!('card ready 1');
 		await go(1);

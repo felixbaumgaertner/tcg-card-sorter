@@ -1,0 +1,10 @@
+
+ RUN  v5.1.2 /home/dev/projects/tcg-card-sorter/app
+
+
+ Test Files  39 passed | 1 skipped (40)
+      Tests  454 passed | 52 skipped (506)
+   Start at  17:44:03
+   Duration  346.97s (tests 99%, import 1%)
+
+exit 0

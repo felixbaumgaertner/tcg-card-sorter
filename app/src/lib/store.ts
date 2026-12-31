@@ -90,7 +90,8 @@ export interface OrderSetup {
 	 * A full-order run is under way: what pass 1 was started with. The reject drawer (it decides
 	 * which drawers sort) and "piles are turned over" must stay as they were until the last pass.
 	 */
-	fixed?: { reject: number; reversing: boolean; at: number } | null;
+	/** `mark`: the numbering pass 1 was started with (orderrun.ts numberingMark). */
+	fixed?: { reject: number; reversing: boolean; at: number; mark?: string } | null;
 }
 
 /** What each pass of the full-order run put into each drawer, in the order the cards fell (ids). */
@@ -99,6 +100,10 @@ export interface OrderBook {
 	at: number;
 	/** passes[p][drawer]: ids, first fallen first. Part-piles of an emptied drawer follow each other. */
 	passes: Record<number, string[][]>;
+	/** doubt[p]: why the piles of pass p are not known card by card (a card counted by hand, a count taken back). The list of pass p+1 then gives no word for an unsure card. */
+	doubt?: Record<number, string>;
+	/** The cards piled last ("pass:time:id"): a card booked again after a reload is not piled twice. */
+	seen?: string[];
 }
 const BOOK_KEY = 'order-book-v1';
 export function loadOrderBook(): OrderBook | null {
@@ -145,10 +150,12 @@ export interface RunSetup {
 	strict: boolean;
 	/** Pass of the full order that is being run (0 = the sort tables). Kept: a reload must not go back to 0. */
 	orderPass: number;
+	/** Pass 2+: an unsure card may be taken on the word of the stack list. Off unless the owner switches it on. */
+	listWord: boolean;
 }
 
 const RUN_KEY = 'run-setup-v1';
-export const defaultRunSetup: RunSetup = { onFault: 'stop', twice: true, nameCheck: true, strict: true, orderPass: 0 };
+export const defaultRunSetup: RunSetup = { onFault: 'stop', twice: true, nameCheck: true, strict: true, orderPass: 0, listWord: false };
 
 export function loadRun(): RunSetup {
 	const saved = read<Partial<RunSetup>>(RUN_KEY);

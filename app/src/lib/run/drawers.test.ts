@@ -107,6 +107,76 @@ describe('a drawer the board calls full', () => {
 		expect(machine.fill[4]).toBe(before);
 	});
 
+	it('after a power cut in a run every start is refused until the owner has named the drawers; nothing is sent before', async () => {
+		const { machine, run } = setup({ capA: 100, capB: 50, askToMs: 10_000 });
+		await machine.open();
+		await run.start();
+		await go(300);
+		machine.reset(); // power cut in the run
+		await machine.open();
+		run.reconnected();
+		await go(50);
+		const from = machine.received.length;
+		await run.start();
+		await go(100);
+		expect(run.state).toBe('idle');
+		expect(run.unsureRefused).toBe(true);
+		expect(run.countsUnsure).toBe(true);
+		expect(run.unsureDrawers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+		expect(run.message).toMatch(/^The machine lost power in the middle of a run\..*"I emptied all pockets".*"These counts are right: tell the machine".*Not started: DRAWER COUNTS UNSURE/);
+		// (not by itself)
+		await go(5000);
+		expect(machine.received.slice(from).filter((l) => /^(drawer \d|emptied)/.test(l))).toEqual([]);
+		// The owner confirms the page's counts: one line per drawer, then the start goes through.
+		const counts = [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0];
+		expect(await run.nameUnsure(counts)).toBe(true);
+		await go(50);
+		expect(machine.received.slice(from).filter((l) => /^drawer \d/.test(l))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((d) => `drawer ${d} ${counts[d]}`));
+		expect(machine.fill[4]).toBe(2);
+		expect(run.countsUnsure).toBe(false);
+		expect(run.message).toBe('');
+		await run.start();
+		await go(300);
+		expect(run.unsureRefused).toBe(false);
+		expect(['feeding', 'looking', 'moving']).toContain(run.state);
+	});
+
+	it('"I emptied all pockets" after a power cut sends `emptied all`; one named drawer does not end the warning', async () => {
+		const { machine, run } = setup({ capA: 100, capB: 50, askToMs: 10_000 });
+		await machine.open();
+		await run.start();
+		await go(300);
+		machine.reset();
+		await machine.open();
+		run.reconnected();
+		await go(50);
+		await run.start();
+		await go(100);
+		expect(run.countsUnsure).toBe(true);
+		await run.emptied(3);
+		expect(run.countsUnsure).toBe(true);
+		expect(run.unsureDrawers).toEqual([1, 2, 4, 5, 6, 7, 8, 9, 10]);
+		await run.start();
+		await go(100);
+		expect(run.message).toMatch(/\(drawer 1, 2, 4, 5, 6, 7, 8, 9, 10\)/);
+		expect(await run.nameUnsure(null)).toBe(true);
+		expect(machine.received.at(-1)).toBe('emptied all');
+		expect(machine.unsure).toEqual([]);
+		expect(run.countsUnsure).toBe(false);
+	});
+
+	it('the servo test waiting for an emptied drawer is a wait, not a refusal', async () => {
+		const { machine, run } = setup();
+		await machine.open();
+		machine.console("servo cal: WAITING. Drawer 1 holds 6 cards, its limit. Empty drawers 1 and 6 (5 and 10 too), then 'emptied all': the test goes on by itself. 'stop' ends it. 6 cards used so far.");
+		await go(20);
+		expect(run.servoCalWait).toEqual({ drawer: 1, cards: 6 });
+		expect(run.state).toBe('idle');
+		machine.console('servo cal: goes on.');
+		await go(20);
+		expect(run.servoCalWait).toBeNull();
+	});
+
 	it('the board\'s own reject slot is full: its PAUSED line says so and the page shows it', async () => {
 		const { machine, run } = setup({ rejectSlot: 10, faults: { notFlat: 1 } });
 		await machine.open();
@@ -182,7 +252,7 @@ describe('the finished firmware round, in the emulator', () => {
 		for (let i = 0; i < 40 && machine.drawers[4].length === 0; i++) await go(5);
 		await run.stop();
 		await go(80);
-		expect(lines.some((l) => /is back on the platform after the stop: it is NOT counted/.test(l))).toBe(true);
+		expect(lines.some((l) => /is read at the platform again after the stop: it is NOT counted/.test(l))).toBe(true);
 		expect(lines.some((l) => l.startsWith('card done'))).toBe(false);
 		expect(machine.drawers[4].length).toBe(0);
 		expect(run.entries.every((e) => e.doneSlot === null)).toBe(true);
@@ -213,7 +283,7 @@ describe('the finished firmware round, in the emulator', () => {
 		const sent: string[] = [];
 		const link = { name: 'x', open: async () => {}, close: async () => {}, reconnect: async () => {}, send: async (l: string) => void sent.push(l), onLine: null as ((l: string) => void) | null, onClose: null as ((w: string) => void) | null };
 		const hear = (l: string) => link.onLine?.(l);
-		const run = new SortRun(link, { look: async () => ({ code: null, card: null, faults: [], ms: 1 }), plan }, defaultRun);
+		const run = new SortRun(link, { look: async () => ({ code: null, card: null, faults: [], ms: 1 }), plan }, { ...defaultRun, needProto: false });
 		await run.start();
 		const before = sent.length;
 		hear('Not started: the servo directions are not confirmed (platform, gate). With a wrong sign platform and gate turn against each other and clash. Test: \'servo plat 5\', look, \'home\'; \'servo gate 5\', look, \'home\'; see \'confirm\'.');

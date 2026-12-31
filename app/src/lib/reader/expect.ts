@@ -85,6 +85,21 @@ export function singleOut(neighbours: readonly Card[], evidence: Evidence, all: 
 	if (name === 'contradicted') return { card: null, why: 'the name band reads another card\'s name' };
 	if (evidence.weak && evidence.weak.id !== want.id) return { card: null, why: `the reader's own reading is ${evidence.weak.id.toUpperCase()}` };
 	const own = evidence.weak?.id === want.id;
+	// A card the LIST does not have at this place can lie here all the same (counted by hand from
+	// the red list, a hidden double of the pass before, a card put into a drawer by hand). Two kinds
+	// of such a card would pass as the expected one, so both must be ruled out by the code line,
+	// wherever they are expected or not:
+	//  - a look-alike of the expected card (one digit the reader mixes up),
+	//  - a printing in another set that carries the same name (and often the same number).
+	for (const other of lookalikeCards(want)) {
+		// (another card, another name: a name band that reads the expected name and not the other's rules it out too)
+		if (name === 'confirmed' && named(other) !== 'confirmed') continue;
+		if (fit(other) !== 'against') return { card: null, why: `${other.id.toUpperCase()} looks alike and is not ruled out by a character read with certainty` };
+	}
+	const sameName = all.filter((c) => c.id !== want.id && c.name === want.name && !twinCards(want).includes(c));
+	for (const other of sameName) {
+		if (fit(other) !== 'against') return { card: null, why: `${other.id.toUpperCase()} carries the same name and is not ruled out by the code` };
+	}
 	if (!own && code !== 'fits' && name !== 'confirmed') return { card: null, why: 'neither the code nor the name speaks for the expected card' };
 	for (const other of neighbours.slice(1)) {
 		if (other.id === want.id) continue;

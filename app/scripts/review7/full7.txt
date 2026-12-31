@@ -1,0 +1,118 @@
+
+ RUN  v5.1.2 /home/dev/projects/tcg-card-sorter/app
+
+ ❯ src/lib/run/words.test.ts (5 tests | 1 failed) 66ms
+   ❯ the board's words on the owner's screen (5)
+     × in pass 2+ no pause reason of the firmware says "back on the stack" 12ms
+ ❯ src/lib/run/pauses.test.ts (4 tests | 2 failed) 59ms
+   ❯ pause reasons (4)
+     × every PAUSED reason in the firmware sources is classified here (a new text fails this test) 51ms
+     × every listed reason still stands in the firmware sources (a reworded text fails this test) 4ms
+ ❯ src/lib/link/plain.test.ts (1 test | 1 failed) 58ms
+   ❯ lines of the firmware the page has no own meaning for (1)
+     × every line the sort cycle can say (firmware/src/sort_logic.cpp) is read by the page or listed as plain: a new line fails here 18ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/link/plain.test.ts > lines of the firmware the page has no own meaning for > every line the sort cycle can say (firmware/src/sort_logic.cpp) is read by the page or listed as plain: a new line fails here
+AssertionError: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Not dropped: far_chk is 0. The far reading is what catches a card hanging in the slot mouth before the gate closes: 'set far_chk 1'. Only if a sensor cannot read far at all: 'set far_off_ok 1' (until power-off). Nothing moved.",
++   "Card 4, counted in drawer 4, is read at the platform again: its count is taken back (drawer 4 holds 4 cards now).",
++   "A second card came in as the rollers ran out (sensor 1 saw it). Take it off the platform or out of the rollers, back on the stack.",
++   "Card 4 is read at the platform again after the stop: it is NOT counted. Take it out (platform, slot mouth, or pipe: look in from above), back on the stack, then 'resume'. If it falls into slot 4 after all: 'resume counted'.",
++ ]
+
+ ❯ src/lib/link/plain.test.ts:12:19
+     10|   // (a bare format such as "%s" is no line of its own)
+     11|   const unknown = lines.filter((l) => l.length > 6 && parseLine(l).kin…
+     12|   expect(unknown).toEqual([]);
+       |                   ^
+     13|  });
+     14| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  src/lib/run/pauses.test.ts > pause reasons > every PAUSED reason in the firmware sources is classified here (a new text fails this test)
+AssertionError: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "After the drop a card is read at the platform again: it is NOT counted. Take it out (platform, slot mouth, or pipe: look in from above), back on the stack, then 'resume'.",
++   "Card 4 is read at the platform again after the run had ended: it is NOT counted any more and the run is open again.",
++   "After the drop a card is read at the platform; this card was NOT counted. Take it out (platform, slot mouth, pipe: look in from above), back on the stack, then 'resume'.",
++   "Card 4 is read at the platform again: it is NOT counted any more. Take it out (platform, slot mouth, or pipe: look in from above), back on the stack, then 'resume'.",
++   "A card is read at the platform (on it, in a slot mouth or in the pipe: look in from above), so no new card is fed. Take it out, back on the stack, then 'resume'.",
++   "A card is read at the platform but sensor 1 saw none pass (from the pipe or the rollers, or sensor 1 is faulty). Take every card out, back on the stack, then 'resume'.",
++ ]
+
+ ❯ src/lib/run/pauses.test.ts:10:19
+      8|   expect(reasons.length).toBeGreaterThanOrEqual(28);
+      9|   const unknown = reasons.filter((r) => knownPause(r) === null);
+     10|   expect(unknown).toEqual([]);
+       |                   ^
+     11|  });
+     12|  it.skipIf(!here)('every listed reason still stands in the firmware so…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  src/lib/run/pauses.test.ts > pause reasons > every listed reason still stands in the firmware sources (a reworded text fails this test)
+AssertionError: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "After the drop a card is still seen on the platform",
++   "The card counted before the pause is back on the platform",
++   "A card lies on the platform, so no new card is fed",
++   "A card reached the platform but sensor 1 did not see it pass",
++ ]
+
+ ❯ src/lib/run/pauses.test.ts:15:16
+     13|   const src = firmwareText();
+     14|   const gone = PAUSE_REASONS.map(([part]) => part).filter((part) => !s…
+     15|   expect(gone).toEqual([]);
+       |                ^
+     16|  });
+     17|  it('a text nobody listed means "nobody knows where the card is", neve…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  src/lib/run/words.test.ts > the board's words on the owner's screen > in pass 2+ no pause reason of the firmware says "back on the stack"
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Paused at card 3: The card lies crooked or short: only the both corner sensor sees it. Take it off, look under it, into the drawer mouths and the pipe: all back on the stack. Then Resume.",
++ ]
+
+ ❯ src/lib/run/words.test.ts:38:16
+     36|  it.skipIf(!firmwareHere)('in pass 2+ no pause reason of the firmware …
+     37|   const left = pauseReasons().map((r) => ownerWords(`PAUSED at card 3 …
+     38|   expect(left).toEqual([]);
+       |                ^
+     39|  });
+     40|  it('in pass 2+ of a full order no line says "back on the stack", exce…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed | 36 passed | 1 skipped (40)
+      Tests  4 failed | 453 passed | 52 skipped (509)
+   Start at  19:07:38
+   Duration  293.40s (tests 99%, import 1%)
+
+exit 1

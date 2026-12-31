@@ -23,6 +23,8 @@ class Wire implements MachineLink {
 	async close() {}
 	async reconnect() {}
 	async send(line: string) {
+		// The board's answer to the page's first line (firmware: console.cpp 'hello'); not kept in `sent`.
+		if (line.startsWith('hello ')) return void queueMicrotask(() => this.onLine?.('proto 1'));
 		this.sent.push(line);
 	}
 	says(line: string) {
@@ -163,6 +165,8 @@ describe('round 5: suspected cases', () => {
 		const b = fresh();
 		b.sorter.restore(stored);
 		expect(b.sorter.doubts.map((e) => e.card)).toEqual([7]); // visible at once
+		await b.sorter.afterConnect();
+		await go(1);
 		b.wire.says('sorter: paused, card number 8, 1 sorted, 0 rejected, 0 flagged, 1 pauses');
 		b.sorter.adopt();
 		b.wire.says(`count: 1 done, last card 7 slot 4, ${slots(0, 0, 0, 1)}`);
@@ -284,7 +288,19 @@ interface Outcome {
 	redFell: number;
 	restarts: number;
 	reloads: number;
+	causes: number;
 }
+
+// STORM_LEVEL (not part of the suite's 40 seeds; each level holds the ones below):
+// 1 (= STORM_WIDE=1) slot mouth, tail read, long card, warm restarts, the owner's Pause
+// 2 an owner who presses Resume without touching anything, puts the card into its drawer by hand and says "count it",
+//   or answers wrongly (the cards lied about are left out of the checks, every other card must still be right)
+// 3 Stop, "Forget this run" and "Finish" at random moments
+// 4 a card that is still read at the platform at Resume (in the pipe, read far), a card that comes back after a stop
+// 5 runs with a count ("Run finished"), drawers that fill up (emptied)
+// 6 settings: far_chk 0 with far_off_ok 1, long_chk 1, left_chk 1, the board's own reject drawer
+const LEVEL = Number(process.env.STORM_LEVEL ?? (process.env.STORM_WIDE === '1' ? 1 : 0));
+const WIDE = LEVEL >= 1;
 
 async function storm(seed: number, total: number): Promise<Outcome> {
 	// mulberry32: no short cycles (a plain multiply in doubles loses bits and can lock into a loop).
@@ -306,8 +322,15 @@ async function storm(seed: number, total: number): Promise<Outcome> {
 		rejectSlot: 0,
 		lateMs: 3,
 		seed,
-		faults: { notFlat: 0.02, jam: 0.01, stuck: 0.02, odd: 0.02, stillSeen: 0.02, slidBack: 0.3, movedAsk: 0, movedTilt: 0, lostLine: 0 }
+		// (review 6: the card that moves during the tilt and falls early, in the firmware's own words, is part of the storm)
+		// STORM_WIDE=1 (not part of the suite's 40 seeds): also a card in the slot mouth, a tail read after the drop (count
+		// taken back, the card lies in its drawer), a card too long, warm restarts of the board, the owner's Pause.
+		faults: { notFlat: 0.02, jam: 0.01, stuck: 0.02, odd: 0.02, stillSeen: 0.02, slidBack: 0.3, movedAsk: 0, movedTilt: 0.03, movedFell: 0.6, lostLine: 0, ...(WIDE ? { mouth: 0.02, tailRead: 0.02, long: 0.01, fallLate: 0.015, second: 0.015, hand: 0.5 } : {}), ...(LEVEL >= 4 ? { cameBack: 0.5 } : {}) },
+		...(LEVEL >= 5 ? { capA: 9, capB: 9, capMargin: 1 } : {}),
+		...(LEVEL >= 6 ? { farOff: seed % 3 === 0 ? ('ok' as const) : undefined, longChk: seed % 2 ? (1 as const) : (2 as const), leftChk: seed % 5 === 0 ? (1 as const) : (2 as const), rejectSlot: seed % 4 === 0 ? 10 : 0 } : {})
 	});
+	// Physical cards the owner gave a wrong answer about: the page cannot know better, they are left out of the checks.
+	const lied = new Set<unknown>();
 	const link = new Lossy(machine, rnd, { lose: 0.04, twice: 0.08, late: 0.15, lateMs: 60, loseCmd: 0.03 });
 	// What the page keeps: the session log (card -> drawer), as `book()` on the run page does.
 	const rows = new Map<Entry, number>();
@@ -320,6 +343,8 @@ async function storm(seed: number, total: number): Promise<Outcome> {
 		return { code: card.id.toUpperCase(), card, faults: [], ms: 5, tag: physical };
 	};
 	const book = () => {
+		// (a count taken back after the run was put away: the row leaves that run's list, as on the run page)
+		for (const e of run.pastBack) if (e.undone && e.doneSlot === null) rows.delete(e);
 		for (const e of run.entries) {
 			// Booked before a reload: the line is in the stored log already (as on the run page).
 			if (e.stored && !rows.has(e)) for (const old of [...rows.keys()]) if (old.card === e.card && old.time === e.time) rows.delete(old);
@@ -327,7 +352,7 @@ async function storm(seed: number, total: number): Promise<Outcome> {
 			else rows.delete(e);
 		}
 	};
-	const settings = { ...defaultRun, count: 0, onFault: 'stop' as const, rejectDrawer: 10, budgetMs: 240, hardMs: 340, watchdogMs: 800, pauseWaitMs: 1600 };
+	const settings = { ...defaultRun, count: LEVEL >= 5 ? 9 : 0, onFault: 'stop' as const, rejectDrawer: 10, budgetMs: 240, hardMs: 340, watchdogMs: 800, pauseWaitMs: 1600 };
 	// A page that was loaded anew is dead: its looks never end, its commands go nowhere.
 	let tab = 0;
 	const page = (saved: ReturnType<SortRun['snapshot']> | null) => {
@@ -345,6 +370,15 @@ async function storm(seed: number, total: number): Promise<Outcome> {
 		link.onClose = (why) => own.onClose?.(why);
 		const mine = new SortRun(own, { look: () => (me === tab ? look() : new Promise<Look>(() => {})), plan, changed: () => me === tab && book() }, { ...settings });
 		run = mine;
+		// (for reading a failed storm: the page's own notes stand in the trace, over every reload)
+		if (process.env.STORM_TRACE) {
+			const quiet = mine as unknown as { note: (line: string) => void };
+			const note = quiet.note.bind(mine);
+			quiet.note = (line) => {
+				note(line);
+				if (line.startsWith('#')) link.trace.push(`      page: ${line}`);
+			};
+		}
 		run.restore(saved);
 	};
 	page(null);
@@ -355,6 +389,16 @@ async function storm(seed: number, total: number): Promise<Outcome> {
 	let lastLog = 0;
 	let idle = 0;
 	const empty = () => machine.stack.length === 0 && machine.platform === null;
+	let offAt = '';
+	// (the same pause of the same card: nothing was fed or dropped since)
+	/** The board's own rejects that no line told the page of before a power cut. */
+	const unknowable = new Set<number>();
+	let lifeAt = 0;
+	let dropsAt = 0;
+	const liedNo = new Set<number>();
+	/** Rows the page keeps although the board took the count back: both lines lost, then a power cut. */
+	const phantom = new Set<string>();
+	const pauseKey = () => `${machine.cardNumber}/${machine.dropped.length}/${machine.stack.length}/${machine.tailReads.length}`;
 	/** The owner: does what the page says, every so often. */
 	const person = async () => {
 		if (run.linkLost) {
@@ -368,16 +412,86 @@ async function storm(seed: number, total: number): Promise<Outcome> {
 		idle = run.state === 'idle' || run.state === 'finished' ? idle + 1 : 0;
 		if (run.needsLevel) return run.homeLevel();
 		if (run.needsHome) return run.home();
+		if (WIDE && run.state === 'feeding' && rnd() < 0.04) return run.pause();
+		if (LEVEL >= 3 && (run.state === 'feeding' || run.state === 'paused') && rnd() < (LEVEL >= 4 ? 0.07 : 0.03)) {
+			const r = rnd();
+			link.trace.push(`*** owner: ${r < 0.5 ? 'Stop' : r < 0.8 ? 'Forget this run' : 'Finish'}`);
+			if (r < 0.5) return run.stop();
+			if (run.state !== 'paused') return run.pause();
+			return r < 0.8 ? run.drop() : run.finish();
+		}
 		if (run.state === 'paused') {
+			if (LEVEL >= 5 && run.fullDrawer !== null && rnd() < 0.8) {
+				link.trace.push(`*** owner: emptied ${run.fullDrawer}`);
+				await run.emptied(run.fullDrawer);
+			}
+			// (firmware review 5: the board asks whether a card came out of a slot mouth or the pipe. This owner took none
+			//  out: the card lies in its drawer. Answered truly at every level.)
+			if (run.placeAsk) {
+				// (truly: the card that came back after the run had ended and was taken off is the card that is meant)
+				const asked = run.placeAsk;
+				const lies = machine.dropped.findLast((d) => d.card === asked.card);
+				const inDrawer = !!lies && machine.drawers[lies.slot].includes(lies.physical);
+				link.trace.push(`*** owner: ${inDrawer ? 'no card came out of a drawer mouth or the pipe' : 'I took that card out'} (card ${asked.card})`);
+				return run.answerPlace(!inDrawer);
+			}
+			if (LEVEL >= 4 && rnd() < 0.1) machine.stillRead = 1; // the card of the pause hangs in the pipe, read far: the next Resume is refused
+			if (LEVEL >= 2) {
+				const r = rnd();
+				if (r < 0.2) {
+					link.trace.push('*** owner: Resume, nothing touched');
+					return run.resume();
+				}
+				if (r < 0.3 && run.ask === 'leaving' && machine.platform !== null) {
+					machine.fellIn(); // pushed into its drawer by hand
+					if (machine.platform === null) {
+						link.trace.push('*** owner: pushed the card into its drawer, "count it"');
+						return run.resume(true);
+					}
+				}
+				if (r >= 0.3 && r < 0.34 && run.ask !== 'plain') {
+					const inner = run as unknown as { stuck: Entry | null; asked: Entry | null; tookBack: Entry | null };
+					for (const about of [inner.stuck, inner.asked, inner.tookBack]) {
+						if (!about) continue;
+						if (typeof about.tag === 'number') lied.add(about.tag);
+						else liedNo.add(about.card); // (the board's own reject: no tag, known by its number)
+					}
+					if (machine.platform !== null) {
+						lied.add(machine.platform);
+						liedNo.add(machine.cardNumber); // (the board's own reject has no tag on this page: known by its number)
+						link.trace.push(`*** owner LIES: takes card ${machine.platform} off and says "count it"`);
+						machine.takeCardOff();
+						return run.resume(true);
+					}
+					link.trace.push('*** owner LIES: says "I took it off", nothing was there');
+					return run.resume(false, true);
+				}
+			}
 			// The owner looks at the platform and says what they found.
 			if (machine.paused && machine.platform !== null) {
+				link.trace.push(`*** owner: took card ${machine.platform} off`);
 				machine.takeCardOff();
+				offAt = pauseKey();
 				return run.resume(false, true);
 			}
+			// (a Resume that was refused after the owner took the card off: they still know that they took it off)
+			if (LEVEL >= 4 && offAt === pauseKey()) {
+				link.trace.push('*** owner: Resume again, "I took it off" as before');
+				return run.resume(false, true);
+			}
+			link.trace.push(`*** owner: nothing on the platform, ${run.offerCounted ? '"count it"' : 'Resume'} (asked: ${run.ask})`);
 			return run.resume(run.offerCounted);
 		}
 		if (run.state === 'idle' && run.boardPaused) {
 			run.adopt();
+			return;
+		}
+		// After a power cut in a run the board starts nothing until the drawers are named: the owner confirms the page's counts.
+		if (run.state === 'idle' && run.unsureRefused && run.countsUnsure) {
+			const counts = new Array<number>(11).fill(0);
+			for (const e of run.entries) if (e.doneSlot !== null) counts[e.doneSlot]++;
+			link.trace.push('*** owner: the page\'s counts are right, tell the machine');
+			await run.nameUnsure(counts);
 			return;
 		}
 		if ((run.state === 'idle' || run.state === 'finished') && !empty()) {
@@ -397,11 +511,41 @@ async function storm(seed: number, total: number): Promise<Outcome> {
 	for (let tick = 0; tick < 4000; tick++) {
 		await vi.advanceTimersByTimeAsync(40);
 		if (empty() && tick % 5 === 0 && (run.state === 'finished' || run.state === 'paused' || run.state === 'idle')) break;
+		// (a Stop at any moment of the cycle, also while the card is leaving: counted a moment later, or back on the platform)
+		if (LEVEL >= 4 && rnd() < 0.03) {
+			const me = run;
+			setTimeout(() => {
+				if (me !== run || run.linkLost || run.state === 'idle' || run.state === 'finished' || run.state === 'paused') return;
+				link.trace.push('*** owner: Stop (mid-cycle)');
+				void run.stop();
+			}, 1 + Math.floor(rnd() * 38));
+		}
 		const dice = rnd();
 		if (dice < 0.004 && restarts < 3) {
 			restarts++;
 			link.trace.push('*** board restarted');
-			machine.reset(); // power cut: the board forgets everything
+			if (WIDE && rnd() < 0.5) machine.restart(rnd() < 0.5); // the program restarts: counts and card numbers go on
+			else {
+				// (a card the board rejected by itself, of which no line reached the page, and then the power is cut: the
+				//  board's count is gone with it, nothing can tell the page. Named in the report, not a fault of the page.)
+				const heard = link.trace.slice(lifeAt).filter((l) => l.startsWith('< '));
+				for (const x of machine.dropped.slice(dropsAt)) {
+					if (!x.byBoard) continue;
+					const told = new RegExp(`card (done )?${x.card}\\b.*slot ${x.slot}\\b`);
+					if (!heard.some((l) => told.test(l))) unknowable.add(x.physical);
+				}
+				// (the same for a count the board took back: neither its `card undone` nor the pause's words reached the page,
+				//  and the power cut wipes the board's count. The page keeps the row; nothing can tell it. Seed 14032.)
+				for (const l of link.trace.slice(lifeAt)) {
+					const m = /^ {6}board: card undone (\d+) slot/.exec(l);
+					if (!m) continue;
+					const told = new RegExp(`^< card undone ${m[1]} |^< PAUSED at card (${m[1]}|${Number(m[1]) + 1}) .*(NOT counted)|^< {3}Card ${m[1]} was counted into drawer`);
+					if (!heard.some((h) => told.test(h))) for (const e of run.entries) if (e.card === Number(m[1]) && e.doneSlot !== null) phantom.add(`${e.card}/${e.time}`);
+				}
+				machine.reset(); // power cut: the board forgets everything
+				lifeAt = link.trace.length;
+				dropsAt = machine.dropped.length;
+			}
 		} else if (dice < 0.01 && reloads < 4) {
 			reloads++;
 			book();
@@ -410,7 +554,7 @@ async function storm(seed: number, total: number): Promise<Outcome> {
 			machine.drop(); // a page that is loaded anew loses its Bluetooth connection
 			page(stored);
 			await machine.open(); // "Connect"
-			void run.askStatus();
+			void run.afterConnect(); // as the run page does after a connect: hello, then status or counts
 		} else if (dice < 0.02) {
 			link.trace.push('*** link flap');
 			machine.drop();
@@ -430,10 +574,16 @@ async function storm(seed: number, total: number): Promise<Outcome> {
 	book();
 	// The owner looks into the drawers for every card of the red list and says what is true.
 	const redAtEnd = run.doubts.length;
+	const redWhy = run.doubts.map((e) => `card ${e.card}: ${e.reason}`);
+	// A card that fell early lies in its drawer or a flatter one: the red list told the owner to look there.
+	const told = new Set(run.doubts.map((e) => e.tag));
+	const early = new Map(machine.fellEarly.map((f) => [f.physical, f]));
 	let redFell = 0;
 	for (const e of [...run.doubts]) {
 		// (A card that was taken off after a restart and sorted again later is in its list already.)
-		const fell = machine.dropped.some((d) => d.physical === e.tag && d.card === e.card && d.slot === e.sent) && ![...rows.keys()].some((r) => r.tag === e.tag);
+		let fell = (machine.dropped.some((d) => d.physical === e.tag && d.card === e.card && d.slot === e.sent) || machine.fellEarly.some((f) => f.physical === e.tag && f.card === e.card && f.slot === e.sent) || machine.lostAtRestart.some((f) => f.physical === e.tag && f.card === e.card && f.slot === e.sent)) && ![...rows.keys()].some((r) => r.tag === e.tag);
+		// (the board's own reject was never looked at by the page: it is found by the board's card number)
+		if (!fell && typeof e.tag !== 'number' && machine.dropped.some((d) => d.card === e.card && d.slot === e.sent && (d.byBoard || (![...rows.keys()].some((r) => r.tag === d.physical) && !run.doubts.some((o) => o !== e && o.tag === d.physical)))) && ![...rows.keys()].some((r) => r.card === e.card && typeof r.tag !== 'number')) fell = true;
 		if (fell) redFell++;
 		run.settleDoubt(e, fell);
 		if (fell) rows.set(e, e.sent);
@@ -444,23 +594,61 @@ async function storm(seed: number, total: number): Promise<Outcome> {
 	for (let d = 1; d <= 10; d++) for (const physical of machine.drawers[d]) inDrawer.set(physical, d);
 	const where = new Map<number, string>();
 	const put = (physical: unknown, list: string) => {
-		if (typeof physical !== 'number') return;
+		if (typeof physical !== 'number' || lied.has(physical)) return;
 		if (where.has(physical)) v.push(`physical card ${physical} is in two lists: ${where.get(physical)} and ${list}`);
 		where.set(physical, list);
 	};
 	const perDrawer = new Array<number>(11).fill(0);
+	// (a card the board dropped into its own reject drawer was never looked at by the page: its row is matched to the
+	//  physical card by the board's card number)
+	// (also when it hung at the gate and the owner pushed it down: then the mock's drop is not marked as the board's own)
+	const tagged = new Set([...rows.keys()].map((e) => e.tag).filter((t) => typeof t === 'number'));
+	const byBoard = machine.dropped.filter((x) => !tagged.has(x.physical));
 	for (const [e, d] of rows) {
+		if (lied.has(e.tag) || (typeof e.tag !== 'number' && liedNo.has(e.card))) continue;
+		if (phantom.has(`${e.card}/${e.time}`)) continue;
 		perDrawer[d]++;
+		if (typeof e.tag !== 'number') {
+			const i = byBoard.findIndex((x) => x.card === e.card && x.slot === d);
+			if (i >= 0) put(byBoard.splice(i, 1)[0].physical, `drawer ${d}`);
+			continue;
+		}
 		put(e.tag, `drawer ${d}`);
 		if (typeof e.tag === 'number' && inDrawer.get(e.tag) !== d) v.push(`the list of drawer ${d} names physical card ${e.tag}, which lies ${inDrawer.has(e.tag) ? `in drawer ${inDrawer.get(e.tag)}` : 'in no drawer'}`);
 	}
 	for (const e of run.doubts) put(e.tag, 'red list');
 	for (let d = 1; d <= 10; d++) if (perDrawer[d] > machine.drawers[d].length) v.push(`the list of drawer ${d} has ${perDrawer[d]} cards, the drawer holds ${machine.drawers[d].length}`);
 	// Every card that fell after this page named its drawer is somewhere.
-	for (const [physical, d] of inDrawer) if (!where.has(physical)) v.push(`physical card ${physical} lies in drawer ${d} and is in no list`);
+	for (const [physical, d] of inDrawer) {
+		// (found in a flatter drawer than the one named: the owner was sent to look, the page has no list for it)
+		if (!where.has(physical) && early.has(physical) && told.has(physical)) continue;
+		if (lied.has(physical)) continue;
+		if (machine.dropped.some((x) => x.physical === physical && x.byBoard && liedNo.has(x.card))) continue; // lied about
+		if (!where.has(physical) && !unknowable.has(physical)) v.push(`physical card ${physical} lies in drawer ${d} and is in no list${early.has(physical) ? ' (it fell early during the tilt)' : ''}`);
+	}
 	if (!empty()) v.push(`not finished: ${machine.stack.length} cards left, state ${run.state}: ${run.message}`);
-	if (process.env.STORM_TRACE && v.length) writeFileSync(`${process.env.STORM_TRACE}/storm-${seed}.txt`, [...link.trace, ...v, `dropped: ${JSON.stringify(machine.dropped)}`, `rows: ${[...rows].map(([e, d]) => `${e.card}/${String(e.tag)}>${d}`).join(' ')}`, `red(after settling): ${run.doubts.map((e) => `${e.card}/${String(e.tag)} ${e.reason}`).join(' | ')}`].join('\n'));
-	return { violations: v, drawers: rows.size, red: redAtEnd, redFell, restarts, reloads };
+	// The red list is bounded by what can put a card there: a restart of the board, a reload of the page, a card that
+	// fell early or hung at the open gate, and the end of the storm itself (one card may be on its way then).
+	// Red-listing every card would satisfy the checks above; it does not satisfy this one.
+	let causes = unknowable.size + phantom.size + restarts + reloads + machine.fellEarly.length + link.trace.filter((l) => /^< PAUSED.*(did not leave|is gone from the platform|moved before the gate opened)/.test(l)).length + 1;
+	// (the widened storms have more of them: a tail read, a card in the slot mouth, a stop while the card was leaving,
+	//  a `card done` line that never arrived, a wrong answer of the owner)
+	if (WIDE) causes += machine.tailReads.length + lied.size + link.trace.filter((l) => /^< PAUSED.*card in the slot mouth|^< {3}Card \d+ (was leaving|had just left)/.test(l)).length;
+	// (firmware 51cef40: a card that left at an unusual time is not counted before its pause; the card counted last read again; a second card)
+	causes += link.trace.filter((l) => /^< PAUSED.*(left at an unusual time|read at the platform again|A second card came in behind|A corner sensor read something)/.test(l)).length;
+	// (at every level: a `card done` line that never arrived. Seed 11532 has two of them and nothing else.)
+	{
+		const got = new Set(link.trace.filter((l) => l.startsWith('< card done ')).map((l) => l.slice(2)));
+		causes += link.trace.filter((l) => l.startsWith('      board: card done ') && !got.has(l.slice(13))).length;
+	}
+	if (redAtEnd > causes) v.push(`the red list holds ${redAtEnd} cards, but only ${causes} things happened that can put a card there: ${redWhy.join(' || ')}`);
+	if (process.env.STORM_TRACE && v.length) writeFileSync(`${process.env.STORM_TRACE}/storm-${seed}.txt`, [...link.trace, ...v, `red before settling: ${redWhy.join(' || ')}`, `fell at a restart: ${JSON.stringify(machine.lostAtRestart)}`, `dropped: ${JSON.stringify(machine.dropped)}`, `rows: ${[...rows].map(([e, d]) => `${e.card}/${String(e.tag)}>${d}`).join(' ')}`, `red(after settling): ${run.doubts.map((e) => `${e.card}/${String(e.tag)} ${e.reason}`).join(' | ')}`].join('\n'));
+	// (STORM_STATS=1: what the widened storm really did, for checking that its levels happen at all)
+	if (process.env.STORM_STATS) {
+		const n = (re: RegExp) => link.trace.filter((l) => re.test(l)).length;
+		console.log(`stats ${seed}: second ${n(/^< PAUSED.*A second card came in behind/)} secondAsk ${n(/^< A second card came in\. Is EVERY/)} readAgain ${n(/^< PAUSED.*read at the platform again: it is NOT counted any more/)} reopened ${n(/^< PAUSED.*after the run had ended/)} placeAsk ${n(/owner: no card came out|owner: I took that card out/)} reopenedSeen ${n(/the run is open again/)} unusual ${n(/^< PAUSED.*left at an unusual time/)} countedElsewhere ${n(/owner: .*neighbour|owner: found it in drawer/)} unknowable ${unknowable.size} lazy ${n(/owner: Resume, nothing/)} byhand ${n(/owner: pushed/)} lies ${n(/owner LIES/)} stop ${n(/owner: Stop/)} justleft ${n(/^<   Card \\d+ had just left/)} leaving ${n(/^<   Card \\d+ was leaving/)} forget ${n(/owner: Forget/)} finish ${n(/owner: Finish/)} emptied ${n(/owner: emptied/)} stillread ${n(/^< A card is still read/)} cameback ${n(/^< Card \d+ is back on the platform after the stop/)} runfinished ${n(/^< Run finished/)} full ${n(/^< (DRAWER FULL|PAUSED.*Drawer \d+ is full)/)} farwarn ${n(/^< WARNING: far_chk/)} long ${n(/^< card long/)} byboard ${machine.dropped.filter((d) => d.byBoard).length}`);
+	}
+	return { violations: v, drawers: rows.size, red: redAtEnd, redFell, restarts, reloads, causes };
 }
 
 describe('round 5: the lists against the machine, random event orders', () => {
@@ -475,6 +663,7 @@ describe('round 5: the lists against the machine, random event orders', () => {
 		let redFell = 0;
 		let restarts = 0;
 		let reloads = 0;
+		let causes = 0;
 		for (let seed = first; seed < first + seeds; seed++) {
 			const o = await storm(seed, 40);
 			drawers += o.drawers;
@@ -482,10 +671,14 @@ describe('round 5: the lists against the machine, random event orders', () => {
 			redFell += o.redFell;
 			restarts += o.restarts;
 			reloads += o.reloads;
+			causes += o.causes;
 			for (const line of o.violations.slice(0, 4)) bad.push(`seed ${seed}: ${line}`);
 		}
-		console.log(`storms: ${seeds} seeds, ${drawers} cards in drawer lists, ${red} in the red list at the end (${redFell} of them had fallen), ${restarts} restarts, ${reloads} reloads, ${bad.length} violations`);
+		console.log(`storms: ${seeds} seeds, ${drawers} cards in drawer lists, ${red} in the red list at the end (${redFell} of them had fallen), ${restarts} restarts, ${reloads} reloads, ${causes} possible causes, ${bad.length} violations`);
 		expect(bad).toEqual([]);
 		expect(restarts + reloads).toBeGreaterThan(0);
+		// Over all storms well below the bound, and a small share of all cards (40 seeds: 64 of 1645 cards, 358 causes).
+		expect(red).toBeLessThan(causes * 0.4);
+		expect(red).toBeLessThan((drawers + red) * 0.1);
 	});
 });

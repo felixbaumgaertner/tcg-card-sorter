@@ -45,6 +45,12 @@ export class Sequence {
 	/** Cards in a row taken on the list's word. */
 	taken = 0;
 	private missed = 0;
+	/** Cards were taken on the list's word since the last sure read: the sure reads count anew. */
+	private fresh = false;
+	/** The card before this one was taken on the list's word. */
+	private lastTaken = false;
+	/** A word of the list that a later sure read showed to be wrong (the id that was given away), or null. */
+	wrongWord: string | null = null;
 	/** Switched off for the rest of the pass (after "lost", or by the owner). */
 	off = false;
 	/** Counters for the page. */
@@ -84,6 +90,20 @@ export class Sequence {
 	sure(id: string): Seen {
 		if (this.off) return { kind: 'miss', lost: false, expected: null };
 		this.taken = 0;
+		if (this.fresh) this.run = 0;
+		this.fresh = false;
+		const wasTaken = this.lastTaken;
+		this.lastTaken = false;
+		if (wasTaken && this.at > 0 && this.list[this.at - 1] === id) {
+			// The expected card arrives AFTER it was "taken": the card taken before was another one.
+			this.run = 0;
+			this.missed++;
+			this.stats.missed++;
+			this.wrongWord = id;
+			const lost = this.missed >= this.rules.strikes;
+			if (lost) this.off = true;
+			return { kind: 'miss', lost, expected: this.list[this.at] ?? null };
+		}
 		if (this.list[this.at] === id) {
 			this.at++;
 			this.run++;
@@ -92,6 +112,8 @@ export class Sequence {
 			return { kind: 'match', skipped: 0 };
 		}
 		// The card before, announced again (after a pause the board shows the same card under a new number).
+		// If the card before was taken on the list's word, this sure read says that word was wrong:
+		// another card went to its drawer. That is a miss, not "again".
 		if (this.at > 0 && this.list[this.at - 1] === id) {
 			this.run = 0;
 			this.missed = 0;
@@ -126,7 +148,11 @@ export class Sequence {
 		if (id === null || !this.trusted || this.list[this.at] !== id) return false;
 		this.at++;
 		this.taken++;
+		// "The last `inStep` cards were read with certainty": a card taken on the list's word was not.
+		// Up to `chain` cards may follow each other; after them the count of sure reads begins at 0 again.
+		this.fresh = true;
 		this.stats.taken++;
+		this.lastTaken = true;
 		return true;
 	}
 
@@ -136,6 +162,7 @@ export class Sequence {
 		this.at++;
 		this.run = 0;
 		this.taken = 0;
+		this.lastTaken = false;
 		this.stats.blind++;
 	}
 

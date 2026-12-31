@@ -22,6 +22,8 @@ class Wire implements MachineLink {
 	async close() {}
 	async reconnect() {}
 	async send(line: string) {
+		// The board's answer to the page's first line (firmware: console.cpp 'hello'); not kept in `sent`.
+		if (line.startsWith('hello ')) return void queueMicrotask(() => this.onLine?.('proto 1'));
 		this.sent.push(line);
 	}
 	says(line: string) {
@@ -169,7 +171,7 @@ describe('review, fixed: what the page answers and when', () => {
 	it('H7: a paused run found after a reload can be taken over', async () => {
 		const wire = new Wire();
 		const sorter = new SortRun(wire, { look: async () => seen(), plan });
-		await sorter.askStatus();
+		await sorter.afterConnect();
 		wire.says('sorter: paused, card number 31, 30 sorted, 0 rejected, 0 flagged, 2 pauses');
 		await go(1);
 		expect(sorter.boardPaused).toBe(true);
@@ -214,6 +216,8 @@ describe('review, fixed: what the page answers and when', () => {
 	it('M2: a start or resume the board refuses or never answers does not look like feeding for ever', async () => {
 		const wire = new Wire();
 		const sorter = new SortRun(wire, { look: async () => seen(), plan });
+		await sorter.hello(); // (as the page does right after connecting)
+		await go(1);
 		await sorter.start();
 		wire.says('The servos are still moving. Wait a moment.');
 		await go(1);

@@ -1,0 +1,36 @@
+
+ RUN  v5.1.2 /home/dev/projects/tcg-card-sorter/app
+
+stdout | src/lib/run/session.round5.test.ts > round 5: the lists against the machine, random event orders > 40 storms of 40 cards: every card that fell is in exactly one list, none twice, none in a wrong one
+storms: 40 seeds, 1580 cards in drawer lists, 65 in the red list at the end (17 of them had fallen), 63 restarts, 101 reloads, 398 possible causes, 2 violations
+
+ ❯ src/lib/run/session.round5.test.ts (12 tests | 1 failed) 906ms
+   ❯ round 5: the lists against the machine, random event orders (1)
+     × 40 storms of 40 cards: every card that fell is in exactly one list, none twice, none in a wrong one 826ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/run/session.round5.test.ts > round 5: the lists against the machine, random event orders > 40 storms of 40 cards: every card that fell is in exactly one list, none twice, none in a wrong one
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "seed 215: physical card 18 lies in drawer 3 and is in no list",
++   "seed 217: physical card 38 lies in drawer 1 and is in no list (it fell early during the tilt)",
++ ]
+
+ ❯ src/lib/run/session.round5.test.ts:509:15
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 11 passed (12)
+   Start at  17:36:47
+   Duration  1.32s (tests 83%, import 13%, transform 4%)
+
+exit 1

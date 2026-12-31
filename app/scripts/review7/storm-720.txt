@@ -1,0 +1,50 @@
+from 720: 40 seeds, 1575 cards in drawer lists, 97 in the red list at the end (23 of them had fallen), 67 restarts, 101 reloads, 431 possible causes, 0 violations
+from 760: 40 seeds, 1582 cards in drawer lists, 60 in the red list at the end (12 of them had fallen), 50 restarts, 95 reloads, 336 possible causes, 0 violations
+from 800: 40 seeds, 1585 cards in drawer lists, 81 in the red list at the end (22 of them had fallen), 68 restarts, 99 reloads, 382 possible causes, 0 violations
+from 840: 40 seeds, 1578 cards in drawer lists, 74 in the red list at the end (10 of them had fallen), 66 restarts, 97 reloads, 361 possible causes, 0 violations
+from 880: 40 seeds, 1577 cards in drawer lists, 79 in the red list at the end (18 of them had fallen), 60 restarts, 94 reloads, 429 possible causes, 0 violations
+from 920: 40 seeds, 1573 cards in drawer lists, 73 in the red list at the end (20 of them had fallen), 63 restarts, 95 reloads, 418 possible causes, 0 violations
+from 960: 40 seeds, 1581 cards in drawer lists, 81 in the red list at the end (17 of them had fallen), 57 restarts, 99 reloads, 390 possible causes, 0 violations
+from 1000: 40 seeds, 1587 cards in drawer lists, 64 in the red list at the end (26 of them had fallen), 49 restarts, 73 reloads, 317 possible causes, 1 violations
++   "seed 1013: the red list holds 13 cards, but only 7 things happened that can put a card there: card 23: Rare (sent, never confirmed: the machine restarted) || card 2: Rare (sent, never confirmed: the machine restarted) || card 3: Rare (sent, never confirme
+from 1040: 40 seeds, 1578 cards in drawer lists, 91 in the red list at the end (19 of them had fallen), 63 restarts, 93 reloads, 365 possible causes, 1 violations
++   "seed 1060: the red list holds 6 cards, but only 5 things happened that can put a card there: card 3: Uncommon (sent, never confirmed, and the machine has counted one card more than this page) || card 13: Common (sent, never confirmed; the page was loaded 
+from 1080: 40 seeds, 1570 cards in drawer lists, 109 in the red list at the end (21 of them had fallen), 77 restarts, 106 reloads, 441 possible causes, 0 violations
+from 1120: 40 seeds, 1581 cards in drawer lists, 58 in the red list at the end (15 of them had fallen), 64 restarts, 81 reloads, 361 possible causes, 0 violations
+from 1160: 40 seeds, 1586 cards in drawer lists, 70 in the red list at the end (11 of them had fallen), 70 restarts, 118 reloads, 367 possible causes, 0 violations
+from 1200: 40 seeds, 1573 cards in drawer lists, 106 in the red list at the end (16 of them had fallen), 71 restarts, 116 reloads, 441 possible causes, 0 violations
+from 1240: 40 seeds, 1583 cards in drawer lists, 83 in the red list at the end (23 of them had fallen), 72 restarts, 120 reloads, 403 possible causes, 0 violations
+from 1280: 40 seeds, 1583 cards in drawer lists, 60 in the red list at the end (13 of them had fallen), 66 restarts, 94 reloads, 383 possible causes, 3 violations
++   "seed 1318: physical card 11 is in two lists: drawer 4 and drawer 4",
++   "seed 1318: the list of drawer 4 has 9 cards, the drawer holds 8",
++   "seed 1318: physical card 16 lies in drawer 1 and is in no list",
+from 1320: 40 seeds, 1587 cards in drawer lists, 78 in the red list at the end (20 of them had fallen), 64 restarts, 93 reloads, 369 possible causes, 0 violations
+from 1360: 40 seeds, 1582 cards in drawer lists, 79 in the red list at the end (20 of them had fallen), 78 restarts, 112 reloads, 419 possible causes, 0 violations
+from 1400: 40 seeds, 1582 cards in drawer lists, 67 in the red list at the end (15 of them had fallen), 60 restarts, 78 reloads, 340 possible causes, 0 violations
+from 1440: 40 seeds, 1578 cards in drawer lists, 78 in the red list at the end (16 of them had fallen), 66 restarts, 120 reloads, 421 possible causes, 0 violations
+from 1480: 40 seeds, 1586 cards in drawer lists, 70 in the red list at the end (19 of them had fallen), 71 restarts, 89 reloads, 369 possible causes, 0 violations
+from 1520: 40 seeds, 1581 cards in drawer lists, 81 in the red list at the end (20 of them had fallen), 73 restarts, 99 reloads, 411 possible causes, 0 violations
+from 1560: 40 seeds, 1580 cards in drawer lists, 88 in the red list at the end (26 of them had fallen), 56 restarts, 101 reloads, 430 possible causes, 0 violations
+from 1600: 40 seeds, 1586 cards in drawer lists, 74 in the red list at the end (15 of them had fallen), 77 restarts, 100 reloads, 371 possible causes, 0 violations
+from 1640: 40 seeds, 1585 cards in drawer lists, 63 in the red list at the end (19 of them had fallen), 51 restarts, 105 reloads, 393 possible causes, 1 violations
++   "seed 1647: physical card 25 lies in drawer 3 and is in no list",
+from 1680: 40 seeds, 1579 cards in drawer lists, 79 in the red list at the end (23 of them had fallen), 58 restarts, 91 reloads, 425 possible causes, 0 violations
+from 1720: 40 seeds, 1580 cards in drawer lists, 86 in the red list at the end (19 of them had fallen), 56 restarts, 113 reloads, 400 possible causes, 0 violations
+from 1760: 40 seeds, 1581 cards in drawer lists, 69 in the red list at the end (22 of them had fallen), 51 restarts, 72 reloads, 364 possible causes, 0 violations
+from 1800: 40 seeds, 1579 cards in drawer lists, 70 in the red list at the end (18 of them had fallen), 69 restarts, 89 reloads, 384 possible causes, 0 violations
+from 1840: 40 seeds, 1574 cards in drawer lists, 82 in the red list at the end (17 of them had fallen), 61 restarts, 102 reloads, 413 possible causes, 0 violations
+from 1880: 40 seeds, 1577 cards in drawer lists, 68 in the red list at the end (19 of them had fallen), 58 restarts, 94 reloads, 396 possible causes, 0 violations
+from 1920: 40 seeds, 1583 cards in drawer lists, 66 in the red list at the end (18 of them had fallen), 69 restarts, 102 reloads, 382 possible causes, 1 violations
++   "seed 1938: physical card 27 lies in drawer 1 and is in no list",
+from 1960: 40 seeds, 1576 cards in drawer lists, 113 in the red list at the end (26 of them had fallen), 75 restarts, 108 reloads, 459 possible causes, 0 violations
+from 2000: 40 seeds, 1587 cards in drawer lists, 67 in the red list at the end (17 of them had fallen), 70 restarts, 88 reloads, 369 possible causes, 0 violations
+from 2040: 40 seeds, 1583 cards in drawer lists, 69 in the red list at the end (18 of them had fallen), 68 restarts, 102 reloads, 403 possible causes, 0 violations
+from 2080: 40 seeds, 1578 cards in drawer lists, 85 in the red list at the end (21 of them had fallen), 73 restarts, 100 reloads, 392 possible causes, 1 violations
++   "seed 2118: physical card 29 lies in drawer 1 and is in no list",
+from 2120: 40 seeds, 1581 cards in drawer lists, 97 in the red list at the end (28 of them had fallen), 71 restarts, 101 reloads, 404 possible causes, 0 violations
+from 2160: 40 seeds, 1591 cards in drawer lists, 64 in the red list at the end (20 of them had fallen), 61 restarts, 88 reloads, 352 possible causes, 0 violations
+from 2200: 40 seeds, 1580 cards in drawer lists, 91 in the red list at the end (34 of them had fallen), 58 restarts, 97 reloads, 431 possible causes, 0 violations
+from 2240: 40 seeds, 1583 cards in drawer lists, 68 in the red list at the end (21 of them had fallen), 63 restarts, 94 reloads, 359 possible causes, 0 violations
+from 2280: 40 seeds, 1576 cards in drawer lists, 84 in the red list at the end (14 of them had fallen), 63 restarts, 83 reloads, 378 possible causes, 2 violations
++   "seed 2290: physical card 15 is in two lists: drawer 1 and drawer 1",
++   "seed 2290: the list of drawer 1 has 13 cards, the drawer holds 12",

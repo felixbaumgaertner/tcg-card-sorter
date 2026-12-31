@@ -29,16 +29,17 @@
 	.advice {
 		margin: 0.5rem 0;
 		padding: 0.5rem 0.75rem;
-		border-left: 4px solid #1f6feb;
-		background: #eef4ff;
-		color: #1d1d24;
+		border-left: 4px solid var(--accent, #1d5bcc);
+		border-radius: var(--radius-s, 0.5rem);
+		background: var(--accent-soft, #dfe9fb);
+		color: var(--ink, #1b2433);
 		font-size: 1rem;
 	}
 	.advice p {
 		margin: 0.35rem 0;
 	}
 	.bad {
-		border-left-color: #b3261e;
-		background: #fdecea;
+		border-left-color: var(--danger, #a3271d);
+		background: var(--danger-soft, #fde6e2);
 	}
 </style>

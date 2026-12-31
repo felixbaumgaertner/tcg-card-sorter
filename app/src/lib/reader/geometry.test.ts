@@ -48,7 +48,9 @@ describe('outline', () => {
 	});
 });
 
-describe('geometry checks on made-up dock pictures', () => {
+// These tests work through whole pictures: 1 to 3 s each alone, over the usual 5 s limit when other
+// work fills both processor cores. They get room; a wrong result still fails at once.
+describe('geometry checks on made-up dock pictures', { timeout: 30_000 }, () => {
 	it('empty platform: no card', () => {
 		const g = look([]);
 		expect(g.faults).toEqual(['absent']);

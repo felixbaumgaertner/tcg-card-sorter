@@ -92,6 +92,8 @@ export function machineAddress(typed: string, env: Env): Address {
 	} catch {
 		return { ok: false, error: `"${text}" is not an address. Type it like 192.168.4.1 or sorter.example.org.` };
 	}
+	// Chrome takes blanks and odd signs in a name and writes them as %20: that is no address a machine has.
+	if (/\s/.test(text) || !/^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9.-]*[a-z0-9])?)$/i.test(url.hostname)) return { ok: false, error: `"${text}" is not an address. Type it like 192.168.4.1 or sorter.example.org.` };
 	if (url.protocol === 'http:') url = new URL(withScheme.replace(/^http/i, 'ws'));
 	if (url.protocol === 'https:') url = new URL(withScheme.replace(/^https/i, 'wss'));
 	if (url.protocol !== 'ws:' && url.protocol !== 'wss:') return { ok: false, error: `"${text}" must begin with wss:// or ws://, or with nothing at all.` };

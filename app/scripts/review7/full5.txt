@@ -1,0 +1,13 @@
+
+ RUN  v5.1.2 /home/dev/projects/tcg-card-sorter/app
+
+
+ Test Files  39 passed | 1 skipped (40)
+      Tests  457 passed | 52 skipped (509)
+   Start at  18:36:21
+   Duration  344.61s (tests 99%, import 1%)
+
+    Isolate  40 workers spawned · ~288ms startup each (spawn + environment, per file)
+             at least ~11.25s faster with isolate: false — reuses workers across files instead of one per file
+
+exit 0

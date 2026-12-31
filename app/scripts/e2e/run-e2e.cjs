@@ -11,7 +11,7 @@
 //   npx --prefix ~/.cache/e2e-playwright playwright-core install chromium-headless-shell
 // and name the place if it is not one of the defaults below:
 //   PW=<folder>/node_modules/playwright-core   CHROME=<path to chrome-headless-shell>
-// Other switches: ONLY=pages,modes,passes,pause,faults,full,again,reload,settings,offline,sim (or a
+// Other switches: ONLY=pages,connect,modes,passes,pause,faults,full,again,reload,settings,offline,sim (or a
 // fault's name); E2E_OUT=<folder for results.txt, shots/, faults-machine-lines.txt> (default: this
 // folder); BASE=<address of a site that is served already> (then nothing is copied or served).
 //
@@ -112,8 +112,10 @@ async function patchRoutes(ctx) {
 }
 
 let browser;
-async function newCtx({ patch = true, block = true, storage = null } = {}) {
-	const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: block ? 'block' : 'allow' });
+async function newCtx({ patch = true, block = true, storage = null, ua = undefined, init = null } = {}) {
+	// E2E_DARK=1: the same run with the phone's dark theme (for the design pictures).
+	const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: block ? 'block' : 'allow', userAgent: ua, colorScheme: process.env.E2E_DARK ? 'dark' : 'light' });
+	if (init) await ctx.addInitScript(init);
 	if (patch) await patchRoutes(ctx);
 	if (storage)
 		await ctx.addInitScript((s) => {
@@ -131,12 +133,8 @@ async function newCtx({ patch = true, block = true, storage = null } = {}) {
 	page.on('console', (m) => m.type() === 'error' && page.errors.push('console: ' + m.text()));
 	page.on('dialog', async (d) => {
 		page.dialogs.push(d.message());
-		// "Are ALL drawers empty now?": answered truthfully from the pretend machine's drawers.
-		if (/^Are ALL drawers empty/.test(d.message())) {
-			const empty = page.drawersEmpty !== false; // set before every Start click (a page with a dialog open cannot be asked)
-			log(`  (dialog "Are ALL drawers empty now?" answered ${empty ? 'OK: yes' : 'Cancel: no, cards lie in them'})`);
-			return (empty ? d.accept() : d.dismiss()).catch(() => {});
-		}
+		// (the question whether the drawers are empty is asked on the page now: see answerEmpty)
+		if (/^Are ALL drawers empty/.test(d.message())) defect('The drawers question is still a browser dialog (OK / Cancel)', d.message());
 		d.accept().catch(() => {});
 	});
 	return { ctx, page };
@@ -202,10 +200,26 @@ async function waitFn(page, fn, arg, timeout = 20000) {
 	}
 }
 const btn = (page, name, exact = true) => page.getByRole('button', { name, exact });
+/** The first button at "left at an unusual time": the card lies where the machine counted it. */
+const LIES = /^It lies in drawer \d+: resume$/;
+// (firmware review 4: a card that left at an unusual time is not counted before its pause; the neighbour drawers' buttons)
+const UNSURE_COUNTS = /^These counts are right: tell the machine/;
+const LIES_NEXT = /^It lies in drawer \d+: count it there$/;
 async function click(page, name, exact = true) {
 	if (/^Start/.test(name)) page.drawersEmpty = await page.evaluate(() => globalThis.__mocks?.at(-1)?.drawers.every((x) => x.length === 0) ?? true).catch(() => true);
 	const b = btn(page, name, exact);
 	await b.first().click({ timeout: 5000 });
+	if (/^(Start|More cards)/.test(name)) await answerEmpty(page);
+}
+/** The page's own question "Are the drawers empty?" (two named buttons): answered truthfully from the pretend machine's drawers. */
+async function answerEmpty(page) {
+	await sleep(120);
+	const keep = btn(page, 'Cards still lie in the drawers: keep the counts');
+	if (!(await keep.isVisible().catch(() => false))) return;
+	const empty = page.drawersEmpty !== false;
+	log(`  (question "Are the drawers empty?" answered "${empty ? 'All drawers are empty: set the counts to 0' : 'Cards still lie in the drawers: keep the counts'}")`);
+	page.dialogs.push('Are the drawers empty? (on the page)');
+	await (empty ? btn(page, 'All drawers are empty: set the counts to 0') : keep).click({ timeout: 5000 });
 }
 async function visible(page, name, exact = true) {
 	return btn(page, name, exact).first().isVisible().catch(() => false);
@@ -357,14 +371,20 @@ async function scenarioPasses() {
 	log('\n## Full order by set and number: every pass to the end (6 cards a pass), a jam in pass 2');
 	const { ctx, page } = await newCtx();
 	await connectPlain(page, { count: 6, mode: 'setnum' });
+	// The page keeps the pass number: the list only says "by the tables" or "in passes".
 	const passSel = page.locator('label').filter({ hasText: /^\s*Set and number/ }).locator('select');
-	const n = (await passSel.locator('option').count()) - 1;
-	log(`  passes offered: ${n}`);
+	const offered = await passSel.locator('option').allInnerTexts();
+	const n = Number((offered.join(' ').match(/full order in (\d+) passes/) || [])[1] || 0);
+	log(`  passes offered: ${n} (${offered.join(' | ')})`);
+	if (offered.length !== 2) defect('The pass can still be picked from a list', offered.join(' | '));
+	await passSel.selectOption('passes');
 	for (let p = 1; p <= n; p++) {
-		await passSel.selectOption({ index: p });
 		const note = await page.locator('p.note', { hasText: 'Full order:' }).innerText();
 		log(`  pass ${p} note: ${note.replace(/\s+/g, ' ')}`);
-		const startName = (await visible(page, 'Start')) ? 'Start' : 'Start again';
+		const startName = `Start pass ${p} of ${n}`;
+		if (!(await visible(page, startName))) defect(`Pass ${p}: the one button for the next pass ("${startName}") is not offered`, await status(page));
+		if (p > 1 && !(await visible(page, `More cards of pass ${p - 1}`))) defect(`After pass ${p - 1}: "More cards of pass ${p - 1}" is not offered`, await status(page));
+		if ((await visible(page, 'Start again')) || (await visible(page, 'Start'))) defect(`Pass ${p}: a plain "Start" / "Start again" stands beside the pass button`, await status(page));
 		await click(page, startName);
 		if (p === 2) {
 			await waitDropped(page, (await dropped(page)) + 2);
@@ -401,7 +421,26 @@ async function scenarioPasses() {
 		});
 		const tilesAfter = await page.locator('.tile .count').allTextContents();
 		if (tilesAfter.some((x) => parseInt(x, 10) !== 0)) defect('"All drawers emptied" leaves counts on the tiles', tilesAfter.join(' '));
+		if (p === 1) {
+			// One mis-tap must not lose the counts: Undo brings them back, on the page and on the board.
+			if (!(await visible(page, 'Undo'))) defect('"All drawers emptied" offers no Undo', await status(page));
+			else {
+				await click(page, 'Undo');
+				await sleep(300);
+				const back = await page.locator('.tile .count').allTextContents();
+				const board = await page.evaluate(() => globalThis.__mocks.at(-1).fill.slice(1).reduce((a, b) => a + b, 0));
+				log(`  after Undo: tiles ${back.map((x) => parseInt(x, 10)).join(',')}; board counts ${board} cards`);
+				if (back.reduce((a, x) => a + parseInt(x, 10), 0) === 0) defect('Undo after "All drawers emptied" does not bring the counts back', back.join(' '));
+				if (board === 0) defect('Undo after "All drawers emptied" does not give the board its counts back', String(board));
+				await shot(page, 'pass1-after-undo');
+				await click(page, 'All drawers emptied');
+				await shot(page, 'pass1-emptied-undo-offered');
+			}
+		}
 	}
+	if (!/last pass/.test(await page.locator('section.status').innerText())) defect('After the last pass the page does not say that the order is complete', await status(page));
+	if (await visible(page, `Start pass ${n + 1} of ${n}`)) defect('A pass beyond the last one is offered', await status(page));
+	await shot(page, 'passes-complete');
 	await ctx.close();
 }
 
@@ -483,15 +522,44 @@ async function scenarioFaults() {
 	await connectPlain(page, { count: 0 });
 	await click(page, 'Start');
 	await waitDropped(page, 2);
+	const TOOK = 'I took the card off the platform: resume';
+	const NONE = 'No card lay on the platform: resume';
 	const takeOffResume = async (page) => {
 		await mockDo(page, 'takeCardOff');
-		await click(page, 'Resume');
+		// A card that was sent and that no sensor sees: the page asks which it was (two buttons).
+		await click(page, (await visible(page, TOOK)) ? TOOK : 'Resume');
+	};
+	/** Review 6, finding 1: the card fell early during the tilt. The owner says "no card lay there", looks, and says what was found. */
+	const fellEarly = async (page, s) => {
+		if (!(await visible(page, NONE))) return defect('Card fell early during the tilt: the page does not ask whether a card lay on the platform', s.slice(0, 300));
+		await click(page, NONE);
+		await sleep(500);
+		const s2 = await status(page);
+		log(`  after "${NONE}": ${s2.slice(0, 260)}`);
+		const red = await page.locator('div.bad').allInnerTexts();
+		if (!red.some((x) => /Look into drawer \d+ by hand/.test(x))) defect('Card fell early during the tilt: after Resume it is in no list (no red entry)', s2.slice(0, 300));
+		await shot(page, 'fault-fell-early-red-list');
+		// The board asks once more ("... is not seen"): one more press.
+		if (await waitPaused(page, 3000)) await click(page, (await visible(page, NONE)) ? NONE : 'Resume');
+		const f = await page.evaluate(() => globalThis.__mocks.at(-1).fellEarly.at(-1));
+		log(`  the card fell into drawer ${f.slot} (sent to ${f.sent})`);
+		if (f.slot === f.sent) await page.getByRole('button', { name: new RegExp(`^It lies in drawer ${f.sent}: count it`) }).first().click();
+		else {
+			// It lies in a flatter drawer: the owner takes it out and puts it back on the stack.
+			await page.evaluate((f) => {
+				const m = globalThis.__mocks.at(-1);
+				m.drawers[f.slot].splice(m.drawers[f.slot].lastIndexOf(f.physical), 1);
+				m.stack.push(f.physical);
+			}, f);
+			await page.getByRole('button', { name: 'It is not there' }).first().click();
+		}
 	};
 	const faults = [
 		{ name: 'not-flat', faults: { notFlat: 1 }, expect: /Take the card/, then: takeOffResume },
 		{ name: 'jam-no-card', faults: { jam: 1 }, expect: /No card arrived/, refuse: /Take the card out/, then: takeOffResume },
 		{ name: 'moved-while-waiting', faults: { movedAsk: 1 }, then: takeOffResume },
-		{ name: 'moved-during-tilt', faults: { movedTilt: 1 }, then: takeOffResume },
+		{ name: 'moved-during-tilt', faults: { movedTilt: 1 }, expect: /moved before the gate opened/, then: takeOffResume },
+		{ name: 'moved-during-tilt-card-fell-early', faults: { movedTilt: 1, movedFell: 1 }, expect: /may have FALLEN during the tilt/, then: fellEarly },
 		{ name: 'still-seen-after-drop', faults: { stillSeen: 1 }, then: takeOffResume },
 		{
 			name: 'did-not-leave-took-off',
@@ -525,15 +593,25 @@ async function scenarioFaults() {
 				if (tile1 < tile0 + 1) defect('"count it" did not add the card to its drawer', `drawer ${before} stayed ${tile0}`);
 			}
 		},
-		{ name: 'odd-time-CHECK', faults: { odd: 1 }, expect: /Look into drawer/, then: async (page) => click(page, 'Resume') },
+		{
+			name: 'odd-time-CHECK',
+			faults: { odd: 1 },
+			expect: /Look into drawer/,
+			then: async (page) => {
+				// (firmware review 4: the card is NOT counted before this pause; it may be said to lie in a neighbour drawer; here it lies in its own)
+				if (!(await visible(page, LIES_NEXT))) defect('No button for "it lies in the neighbour drawer" at "left at an unusual time"', await status(page));
+				await click(page, COUNT_IT);
+			}
+		},
 		{
 			name: 'odd-time-then-slid-back',
 			faults: { odd: 1, slidBack: 1 },
 			then: async (page) => {
-				await inject(page, { slidBack: 1 });
-				await click(page, 'Resume');
+				// (firmware review 4: the card counted last is read again before the next card is fed)
+				await inject(page, { fallLate: 1 });
+				await click(page, COUNT_IT);
 				await waitFn(page, () => /NOT counted any more/.test(globalThis.__runs.at(-1).message), null, 8000);
-				await inject(page, { slidBack: 0 });
+				await inject(page, { slidBack: 0, fallLate: 0 });
 				await sleep(300);
 				const s = await status(page);
 				log(`  after slid back: ${s}`);
@@ -541,6 +619,9 @@ async function scenarioFaults() {
 				await totals(page, 'slid back (before taking it off)');
 				await mockDo(page, 'takeCardOff');
 				await click(page, 'Resume');
+				// (the board reads nothing now and asks where the card went: taken out)
+				await sleep(600);
+				if (await visible(page, 'I took the card off the platform: resume')) await click(page, 'I took the card off the platform: resume');
 			}
 		},
 		{
@@ -731,6 +812,8 @@ async function driveToGoing(page) {
 			['Connect again'],
 			['Platform is empty: set level'],
 			['Both are level, platform is empty'],
+			// (after a power cut in a run the board starts nothing until the drawers are named; the page starts again by itself)
+			[UNSURE_COUNTS],
 			['Start'],
 			['Start again'],
 			['Resume', 'takeCardOff'],
@@ -851,6 +934,151 @@ async function scenarioReload() {
 		defect('A card that "did not leave" (pause) is not in the red list after reload + Connect', `${red3.some((x) => /Look into drawer/.test(x)) ? 'it shows only after the level steps' : 'not even after the level steps'}: Start, pause "did not leave", reload, Connect`);
 	}
 	await ctx.close();
+}
+
+async function scenarioConnect() {
+	log('\n## Connect screen: ways to the machine, Wi-Fi address, iPhone in Safari, wording check');
+	const options = (page) => page.locator('label:has-text("Machine") select option').evaluateAll((os) => os.map((o) => `${o.textContent.trim()}${o.disabled ? ' [off]' : ''}`));
+	const connectBtn = (page) => page.getByRole('button', { name: 'Connect', exact: true });
+	{
+		const { ctx, page } = await newCtx();
+		await page.goto(BASE + '/run');
+		await page.waitForSelector('label:has-text("Machine") select option', { state: 'attached' });
+		const list = await options(page);
+		log(`  this browser: Machine list: ${list.join(' | ')}`);
+		if (!list.some((o) => /^Wi-Fi/.test(o))) defect('Connect screen: no Wi-Fi entry in the Machine list of a browser that has WebSocket', list.join(' | '));
+		await page.locator('label:has-text("Machine") select').selectOption('ws');
+		const field = page.getByLabel("Machine's Wi-Fi address");
+		if (!(await field.isVisible())) defect('Connect screen: Wi-Fi chosen, but no address field', '');
+		else {
+			if (!(await connectBtn(page).isDisabled())) defect('Connect screen: Wi-Fi with an empty address offers Connect', '');
+			await shot(page, 'connect-wifi-empty');
+			await field.fill('not an address !!');
+			await sleep(150);
+			const words = (await page.locator('.advice, p.why').allInnerTexts()).join(' | ');
+			log(`  wrong address: ${words}`);
+			if (!(await connectBtn(page).isDisabled()) || !/is not an address/.test(words)) defect('Connect screen: a wrong Wi-Fi address is not refused in plain words', words.slice(0, 300));
+			await shot(page, 'connect-wifi-wrong');
+			// nobody listens there: the try must end with a message, and the address is kept
+			await field.fill('localhost:9');
+			await sleep(150);
+			if (await connectBtn(page).isDisabled()) defect('Connect screen: a good Wi-Fi address (localhost:9 from an http page) leaves Connect off', (await page.locator('main').innerText()).slice(0, 300));
+			else {
+				await connectBtn(page).click();
+				await waitFn(page, () => document.querySelector('p.bad') !== null, null, 15000);
+				const err = (await page.locator('p.bad').allInnerTexts()).join(' | ');
+				log(`  Wi-Fi to an address where nobody listens: ${err}`);
+				if (!err) defect('Connect screen: a Wi-Fi connection that fails shows no message', '');
+				page.errors.length = 0; // (the browser's own console line about the refused connection)
+				await shot(page, 'connect-wifi-nobody');
+				await page.reload();
+				await page.locator('label:has-text("Machine") select').selectOption('ws');
+				const kept = await page.getByLabel("Machine's Wi-Fi address").inputValue();
+				if (kept !== 'localhost:9') defect('Connect screen: the Wi-Fi address is not kept over a reload', `field holds "${kept}"`);
+			}
+		}
+		// the wording check: the pretend board says another number
+		await page.locator('label:has-text("Machine") select').selectOption('mock');
+		await page.locator('label:has-text("Eyes") select').selectOption('pretend');
+		await click(page, 'Connect');
+		await sleep(600);
+		await homeSteps(page);
+		for (const [n, want] of [[99, /page is older.*Load the page anew/s], [0, /firmware is older.*Update the machine's firmware/s]]) {
+			await page.evaluate((v) => {
+				const m = globalThis.__mocks.at(-1);
+				m.options.proto = v;
+				return m.send('status');
+			}, n);
+			await sleep(300);
+			const s = await status(page);
+			log(`  board says proto ${n}: ${s.slice(0, 260)}`);
+			if (!want.test(s)) defect(`Wording check: board says proto ${n}, the page does not say what to do`, s.slice(0, 300));
+			if (!(await btn(page, 'Start').isDisabled())) defect(`Wording check: board says proto ${n}, Start is still offered`, s.slice(0, 200));
+			await shot(page, `connect-proto-${n}`);
+		}
+		await ctx.close();
+	}
+	{
+		// The check fails closed: a board that gives no answer to the page's hello (older firmware) cannot be started.
+		const { ctx, page } = await newCtx();
+		await page.goto(BASE + '/run');
+		await page.locator('label:has-text("Machine") select').selectOption('mock');
+		await page.locator('label:has-text("Eyes") select').selectOption('pretend');
+		await page.evaluate(() => {
+			// (the pretend machine is made when Connect is pressed: its `proto` is taken away the moment it exists)
+			const list = (globalThis.__mocks ??= []);
+			const push = list.push.bind(list);
+			list.push = (m) => (queueMicrotask(() => (m.options.proto = null)), push(m));
+		});
+		await click(page, 'Connect');
+		await sleep(3200);
+		await homeSteps(page).catch(() => {});
+		const s = await status(page);
+		log(`  board without an answer to hello: ${s.slice(0, 300)}`);
+		if (!/did not answer.*firmware is older than this page/s.test(s)) defect('Wording check: a board that does not answer hello: the page does not say so', s.slice(0, 300));
+		const start = btn(page, 'Start');
+		if ((await start.isVisible().catch(() => false)) && !(await start.isDisabled())) defect('Wording check: a board that does not answer hello can still be started (the check fails open)', s.slice(0, 200));
+		await shot(page, 'connect-no-proto-answer');
+		await ctx.close();
+	}
+	{
+		// One tab owns the run: a second tab of the run page stores nothing and offers no Connect.
+		const { ctx, page } = await newCtx();
+		await connectPlain(page, { count: 4 });
+		const second = await ctx.newPage();
+		second.dialogs = [];
+		await second.goto(BASE + '/run');
+		await sleep(1500);
+		const text = await second.locator('main').innerText();
+		log(`  second tab: ${text.replace(/\s+/g, ' ').slice(0, 200)}`);
+		if (!/The run is open in another tab/.test(text)) defect('A second tab of the run page does not say that the run is open in another tab', text.slice(0, 200));
+		if (await btn(second, 'Connect').isVisible().catch(() => false)) defect('A second tab of the run page offers Connect', text.slice(0, 200));
+		await second.screenshot({ path: path.join(OUT, 'shots', 'connect-second-tab.png') }).catch(() => {});
+		// It must not have written the session log: run 4 cards in the first tab, close the second, compare.
+		await click(page, 'Start');
+		await waitFn(page, () => globalThis.__runs.at(-1)?.state === 'finished', null, 30000);
+		await sleep(2300);
+		const before = await page.evaluate(() => JSON.parse(localStorage.getItem('inventory-v1') ?? '{"log":[]}').log.length);
+		await second.close();
+		await sleep(300);
+		const after = await page.evaluate(() => JSON.parse(localStorage.getItem('inventory-v1') ?? '{"log":[]}').log.length);
+		log(`  session log rows stored: ${before} before the second tab closed, ${after} after`);
+		if (before < 4 || after !== before) defect('Closing a second tab changed the stored session log', `${before} -> ${after}`);
+		// With the first tab gone, a new one owns the run.
+		await page.close();
+		const third = await ctx.newPage();
+		await third.goto(BASE + '/run');
+		await sleep(1200);
+		if (!(await btn(third, 'Connect').isVisible().catch(() => false))) defect('After the owning tab was closed a new tab cannot take the run', (await third.locator('main').innerText()).slice(0, 200));
+		await ctx.close();
+	}
+	{
+		// An iPhone in Safari: no Bluetooth, no cable (taken away here; the engine is still Chromium).
+		const { ctx, page } = await newCtx({
+			ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+			init: () => {
+				delete Navigator.prototype.bluetooth;
+				delete Navigator.prototype.serial;
+			}
+		});
+		await page.goto(BASE + '/run');
+		await page.waitForSelector('label:has-text("Machine") select option', { state: 'attached' });
+		const list = await options(page);
+		const words = await page.locator('main').innerText();
+		const chosen = await page.locator('label:has-text("Machine") select').inputValue();
+		log(`  iPhone in Safari: Machine list: ${list.join(' | ')}; chosen: ${chosen}`);
+		log(`  advice: ${(await page.locator('.advice').allInnerTexts()).join(' / ').replace(/\s+/g, ' ').slice(0, 500)}`);
+		if (!/Bluefy/.test(words) || !/cannot use Bluetooth from a web page/.test(words)) defect('iPhone in Safari: the connect screen does not say in plain words what to do (helper browser)', words.slice(0, 300));
+		if (!list.some((o) => /^Bluetooth: not in Safari on iPhone \[off\]/.test(o))) defect('iPhone in Safari: Bluetooth is not marked as impossible in the Machine list', list.join(' | '));
+		if (chosen === 'ble' || chosen === 'serial') defect('iPhone in Safari: a way that cannot work is chosen', chosen);
+		await shot(page, 'connect-iphone-safari');
+		await page.locator('label:has-text("Machine") select').selectOption('ws');
+		await page.getByLabel("Machine's Wi-Fi address").fill('192.168.4.1');
+		await sleep(150);
+		log(`  iPhone, Wi-Fi 192.168.4.1 from this page (${new URL(BASE).protocol}): Connect ${(await connectBtn(page).isDisabled()) ? 'off' : 'on'}; ${(await page.locator('.advice.bad').allInnerTexts()).join(' ')}`);
+		await shot(page, 'connect-iphone-wifi');
+		await ctx.close();
+	}
 }
 
 async function scenarioSettings() {
@@ -1046,6 +1274,20 @@ async function scenarioSim() {
 			if (await tryClick('All drawers are in: resume')) continue;
 			if (await tryClick('Connect again')) continue;
 			if (await tryClick('Send the code')) continue;
+			// "left at an unusual time": in the simulation the card lies where it was counted
+			if (await visible(page, LIES)) {
+				await btn(page, LIES).first().click({ timeout: 3000 }).catch(() => {});
+				continue;
+			}
+			// firmware review 4: left at an unusual time and NOT counted; in the simulation the card lies in its own drawer
+			if (await visible(page, LIES_NEXT)) {
+				await tryClick(COUNT_IT);
+				continue;
+			}
+			// firmware review 5: the board asks whether a card came out of a drawer mouth or the pipe; here none did
+			if (await tryClick('No card came out of a drawer mouth or the pipe: it stays counted')) continue;
+			// the feeder stopped with cards left (a pretend jam)
+			if (await tryClick('Cards are left: resume')) continue;
 			if (await visible(page, 'I took the card off the platform: resume')) {
 				// tell the truth: did it fall?
 				const fell = Math.random() < 0.4;
@@ -1091,7 +1333,7 @@ async function scenarioSim() {
 	browser = await chromium.launch({ executablePath: CHROME, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--renderer-process-limit=2'] });
 	if (!BASE) BASE = await serveCopy();
 	log(`e2e run of ${BASE} at ${new Date().toISOString()}; build ${fs.readFileSync(process.env.VERSION_FILE || path.join(__dirname, '../../build/_app/version.json'), 'utf8').trim()}`);
-	const all = { pages: scenarioPages, modes: scenarioModes, passes: scenarioPasses, pause: scenarioPause, faults: scenarioFaults, full: scenarioFull, again: scenarioAgain, reload: scenarioReload, settings: scenarioSettings, offline: scenarioOffline, sim: scenarioSim };
+	const all = { pages: scenarioPages, connect: scenarioConnect, modes: scenarioModes, passes: scenarioPasses, pause: scenarioPause, faults: scenarioFaults, full: scenarioFull, again: scenarioAgain, reload: scenarioReload, settings: scenarioSettings, offline: scenarioOffline, sim: scenarioSim };
 	for (const [k, f] of Object.entries(all)) {
 		if (ONLY && !ONLY.includes(k) && !(k === 'faults' && ONLY.some((o) => !all[o]))) continue;
 		try {

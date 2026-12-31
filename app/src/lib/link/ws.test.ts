@@ -282,7 +282,7 @@ describe('the pretend machine behind a WebSocket', () => {
 	}
 
 	it('pairs, sorts two cards and finishes, line for line as over Bluetooth', async () => {
-		const machine = new MockMachine({ feedMs: 10, cycleMs: 10, stack: 5, pairCode: '471100', runIds: false });
+		const machine = new MockMachine({ feedMs: 10, cycleMs: 10, stack: 5, pairCode: '471100', runIds: false, proto: null });
 		board(machine);
 		const { l, lines } = link();
 		await l.open();
@@ -306,7 +306,7 @@ describe('the pretend machine behind a WebSocket', () => {
 	});
 
 	it('a wrong code is answered, and a new connection must pair again', async () => {
-		const machine = new MockMachine({ feedMs: 10, cycleMs: 10, stack: 5, pairCode: '471100', runIds: false });
+		const machine = new MockMachine({ feedMs: 10, cycleMs: 10, stack: 5, pairCode: '471100', runIds: false, proto: null });
 		board(machine);
 		const { l, lines } = link();
 		await l.open();

@@ -1,69 +1,116 @@
 <script lang="ts">
 	import { asset, resolve } from '$app/paths';
+	import '../lib/pages.css';
 	import { cards, sets } from '../lib/cards';
 
 	const perSet = sets.map((set) => ({
 		...set,
 		count: cards.filter((c) => c.set === set.id).length
 	}));
+	// In the order they are needed: once per phone, once per set-up, then every time.
+	const steps = [
+		{ href: resolve('/probe'), name: 'What this phone can do', text: 'Camera, light, graphics chip, Bluetooth. Once per phone.' },
+		{ href: resolve('/arm'), name: 'Arm set-up', text: "Find the phone's height; phone light on against off." },
+		{ href: resolve('/dock'), name: 'Dock reader', text: 'Set up with the paper template, read cards, test table.' },
+		{ href: resolve('/sort'), name: 'Sort tables', text: 'Which card goes to which drawer.' },
+		{ href: resolve('/run'), name: 'Sorting run', text: 'The whole loop with the machine, or with a pretend machine.', main: true }
+	];
 </script>
 
 <svelte:head>
 	<title>Card Sorter</title>
 </svelte:head>
 
-<main>
+<main class="page">
 	<h1>Card Sorter</h1>
 	<p>The phone side of the sorter. No machine is needed for any of these pages.</p>
-	<ul>
-		<li><a href={resolve('/probe')}>What this phone can do</a>: camera, light, graphics chip, Bluetooth</li>
-		<li><a href={resolve('/sort')}>Sort tables</a>: which card goes to which drawer</li>
-		<li><a href={resolve('/arm')}>Arm set-up</a>: find the phone's height, phone light on against off, all results as one text</li>
-		<li><a href={resolve('/dock')}>Dock reader</a>: set up with the paper template, read cards, test table</li>
-		<li><a href={resolve('/run')}>Sorting run</a>: the whole loop with the machine over Bluetooth, or a pretend machine</li>
-		<li><a href={resolve('/ocr-test')}>Free reader test</a>: phone held by hand over a card</li>
-	</ul>
-	<p>The built-in card list is loaded:</p>
-	<table>
-		<thead>
-			<tr><th>Set</th><th>Name</th><th>Released</th><th>Cards</th></tr>
-		</thead>
-		<tbody>
-			{#each perSet as set (set.id)}
-				<tr><td>{set.id}</td><td>{set.name}</td><td>{set.published}</td><td>{set.count}</td></tr>
-			{/each}
-		</tbody>
-		<tfoot>
-			<tr><td colspan="3">Total</td><td>{cards.length}</td></tr>
-		</tfoot>
-	</table>
+	<ol class="tiles">
+		{#each steps as s, i (s.href)}
+			<li>
+				<a href={s.href} class:main={s.main}>
+					<span class="no">{i + 1}</span>
+					<span class="text"><strong>{s.name}</strong><span>{s.text}</span></span>
+					<span class="go" aria-hidden="true">›</span>
+				</a>
+			</li>
+		{/each}
+	</ol>
+	<p class="note">Also: <a href={resolve('/ocr-test')}>free reader test</a> (phone held by hand over a card).</p>
+
+	<h2>The built-in card list</h2>
+	<div class="wide">
+		<table>
+			<thead>
+				<tr><th>Set</th><th>Name</th><th>Released</th><th class="num">Cards</th></tr>
+			</thead>
+			<tbody>
+				{#each perSet as set (set.id)}
+					<tr><td>{set.id}</td><td>{set.name}</td><td>{set.published}</td><td class="num">{set.count}</td></tr>
+				{/each}
+			</tbody>
+			<tfoot>
+				<tr><td colspan="3">Total</td><td class="num">{cards.length}</td></tr>
+			</tfoot>
+		</table>
+	</div>
 	<p class="note">Third-party parts (text reader models, ONNX Runtime): <a href={asset('licences/NOTICE.txt')}>notices and licences</a>.</p>
 </main>
 
 <style>
-	main {
-		max-width: 40rem;
-		margin: 0 auto;
-		padding: 1.5rem 1rem;
-		font-family: system-ui, sans-serif;
-		line-height: 1.5;
+	.tiles {
+		list-style: none;
+		padding: 0;
+		margin: var(--s4) 0;
+		display: grid;
+		gap: var(--s2);
 	}
-	table {
-		width: 100%;
-		border-collapse: collapse;
+	.tiles a {
+		display: flex;
+		align-items: center;
+		gap: var(--s3);
+		min-height: 4rem;
+		padding: var(--s3) var(--s4);
+		border-radius: var(--radius-l);
+		background: var(--surface);
+		color: var(--ink);
+		text-decoration: none;
+		box-shadow: var(--shadow);
+		border: 1.5px solid transparent;
 	}
-	th,
-	td {
-		text-align: left;
-		padding: 0.4rem 0.5rem;
-		border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+	.tiles a.main {
+		background: var(--accent);
+		color: var(--accent-ink);
 	}
-	td:last-child,
-	th:last-child {
-		text-align: right;
-		font-variant-numeric: tabular-nums;
+	.no {
+		flex: none;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		font-weight: 700;
+		background: var(--accent-soft);
+		color: var(--ink);
 	}
-	tfoot td {
-		font-weight: 600;
+	.main .no {
+		background: var(--accent-ink);
+		color: var(--accent);
+	}
+	.text {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.text strong {
+		font-size: var(--text-l);
+	}
+	.text span {
+		font-size: var(--text-s);
+		opacity: 0.85;
+	}
+	.go {
+		font-size: var(--text-xl);
+		opacity: 0.6;
 	}
 </style>

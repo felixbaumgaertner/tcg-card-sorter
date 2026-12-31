@@ -1,13 +1,23 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+
+	// One row to slide with the thumb; the page you are on is marked.
+	const links = [
+		['/', 'Start'],
+		['/run', 'Sorting run'],
+		['/sort', 'Sort tables'],
+		['/dock', 'Dock reader'],
+		['/arm', 'Arm set-up'],
+		['/probe', 'What this phone can do'],
+		['/ocr-test', 'Free reader test']
+	] as const;
+	const here = $derived(page.url.pathname.replace(/\.html$/, '').replace(/\/$/, ''));
 </script>
 
-<nav>
-	<a href={resolve('/')}>Start</a>
-	<a href={resolve('/sort')}>Sort tables</a>
-	<a href={resolve('/arm')}>Arm set-up</a>
-	<a href={resolve('/dock')}>Dock reader</a>
-	<a href={resolve('/run')}>Sorting run</a>
-	<a href={resolve('/probe')}>What this phone can do</a>
-	<a href={resolve('/ocr-test')}>Free reader test</a>
+<nav aria-label="Pages">
+	{#each links as [to, name] (to)}
+		{@const href = resolve(to)}
+		<a {href} aria-current={here === href.replace(/\/$/, '') ? 'page' : undefined}>{name}</a>
+	{/each}
 </nav>

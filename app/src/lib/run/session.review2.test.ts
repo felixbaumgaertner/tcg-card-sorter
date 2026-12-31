@@ -23,6 +23,8 @@ class Wire implements MachineLink {
 	async close() {}
 	async reconnect() {}
 	async send(line: string) {
+		// The board's answer to the page's first line (firmware: console.cpp 'hello'); not kept in `sent`.
+		if (line.startsWith('hello ')) return void queueMicrotask(() => this.onLine?.('proto 1'));
 		this.sent.push(line);
 	}
 	says(line: string) {
@@ -52,6 +54,8 @@ describe('review round 5: the page\'s lists against what the machine did', () =>
 	// card 52 is in the inventory twice, drawer 3 holds one card less than the page says.
 	it('A1: the count line of the run before books nothing into the new run', async () => {
 		const { wire, sorter } = fresh();
+		await sorter.hello(); // (as the page does right after connecting)
+		await go(1);
 		await sorter.start(); // `status`, `sort ask`: not delivered
 		wire.cut();
 		sorter.reconnected();

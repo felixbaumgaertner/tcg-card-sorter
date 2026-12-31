@@ -1,0 +1,7 @@
+from 3000: 40 seeds, 1589 cards in drawer lists, 68 in the red list at the end (19 of them had fallen), 63 restarts, 110 reloads, 370 possible causes, 0 violations
+from 3080: 40 seeds, 1575 cards in drawer lists, 77 in the red list at the end (11 of them had fallen), 58 restarts, 88 reloads, 370 possible causes, 0 violations
+from 3120: 40 seeds, 1580 cards in drawer lists, 77 in the red list at the end (24 of them had fallen), 58 restarts, 100 reloads, 419 possible causes, 0 violations
+from 3160: 40 seeds, 1586 cards in drawer lists, 52 in the red list at the end (11 of them had fallen), 70 restarts, 96 reloads, 356 possible causes, 0 violations
+from 3200: 40 seeds, 1583 cards in drawer lists, 71 in the red list at the end (20 of them had fallen), 55 restarts, 91 reloads, 355 possible causes, 0 violations
+from 3240: 40 seeds, 1584 cards in drawer lists, 72 in the red list at the end (17 of them had fallen), 72 restarts, 94 reloads, 380 possible causes, 0 violations
+from 3280: 40 seeds, 1578 cards in drawer lists, 88 in the red list at the end (22 of them had fallen), 76 restarts, 114 reloads, 444 possible causes, 0 violations

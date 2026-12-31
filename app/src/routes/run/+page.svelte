@@ -3,24 +3,27 @@
 	import { resolve } from '$app/paths';
 	import '../../lib/pages.css';
 	import Nav from '../../lib/Nav.svelte';
+	import DrawerMap from '../../lib/ui/DrawerMap.svelte';
+	import Stepper from '../../lib/ui/Stepper.svelte';
 	import { cardById, cardByPrint, cards, familyMarks, twinCards, type Card } from '../../lib/cards';
 	import type { PrintedCode } from '../../lib/code';
 	import sample from '../../lib/data/prices.sample.json';
-	import { BleLink } from '../../lib/link/ble';
+	import { ADDRESS_KEY, defaultKind, linkChoices, machineAddress, makeLink, readEnv, type LinkKind } from '../../lib/link/choose';
+	import LinkAdvice from '../../lib/link/LinkAdvice.svelte';
 	import type { MachineLink } from '../../lib/link/link';
-	import { MockMachine } from '../../lib/link/mock';
-	import { SerialLink } from '../../lib/link/serial';
 	import { grab, loadModels, selfTestNote, setLight, setZoom, startCamera, stopCamera, usedEngine, type Camera } from '../../lib/reader/browser';
 	import { readDock, readNameZone, type Turn } from '../../lib/reader/dock';
 	import { nameWitness, secondOpinion, twinOpinion } from '../../lib/reader/name';
 	import { singleOut } from '../../lib/reader/expect';
 	import type { Line } from '../../lib/reader/reader';
-	import { expectedStack } from '../../lib/run/sequence';
-	import { BUTTON_COUNT, BUTTON_TOOK, ownerWords, pauseKind } from '../../lib/run/words';
+	import { BUTTON_PLACE_NO, BUTTON_PLACE_YES, BUTTON_COUNT, BUTTON_NONE, BUTTON_TOOK, ownerWords, pauseKind } from '../../lib/run/words';
 	import { running } from '../../lib/running.svelte';
 	import { nextFrame } from '../../lib/reader/frames';
 	import { checkTopView, topView } from '../../lib/reader/geometry';
-	import { addRow, drawerContents, drawerStates, emptyDrawer, emptyInventory, isFull, moveRow, takeBack, toCsv, totalValue, type Inventory, type LogRow } from '../../lib/run/inventory';
+	import { bookByHand, bookEntries, sameDrawer as sameDrawerOf, takeBackPast, type Pile } from '../../lib/run/booking';
+	import { drawerContents, drawerStates, emptyDrawers, emptyInventory, isFull, toCsv, totalValue, undoEmptied, type Inventory, type LogRow } from '../../lib/run/inventory';
+	import { cardsOf, expectedFor, forgetPass, moreWords, numberingLock, numberingMark, orderBegun, ownedIds, passSteps, pileCard, pileOrderFor, repeatWords, standingPass, type PileOrder } from '../../lib/run/orderrun';
+	import { claimRun, type Claim } from '../../lib/run/tab';
 	import { agreeingLook, defaultRun, SortRun, type Entry, type Look } from '../../lib/run/session';
 	import { buildSim, type Sim } from '../../lib/run/simulate';
 	import { sets } from '../../lib/cards';
@@ -31,8 +34,33 @@
 	const prices = sample as Prices;
 	const sort = loadSort();
 	const setup = loadDock();
+	// "?sim=7&cards=500": the whole page runs against the pretend machine with random faults.
+	const query = new URLSearchParams(location.search);
+	const simSeed = query.has('sim') ? Number(query.get('sim')) || 1 : null;
+	// One tab owns the run (lib/run/tab.ts): any other tab of this page stores nothing and sends nothing.
+	let owner = $state(simSeed !== null);
+	let ownerKnown = $state(simSeed !== null);
+	let claim: Claim | null = null;
+	if (simSeed === null) {
+		const every = (ms: number, tick: () => void) => {
+			const t = setInterval(tick, ms);
+			return () => clearInterval(t);
+		};
+		const locks = (navigator as Navigator & { locks?: LockManager }).locks ?? null;
+		void claimRun({ locks, storage: localStorage, now: Date.now, every }, `${Date.now()}-${Math.random().toString(36).slice(2)}`, () => {
+			owner = false;
+			void disconnect();
+		}).then((c) => {
+			claim = c;
+			owner = c.owner;
+			ownerKnown = true;
+		});
+	}
 	let mode = $state<Mode>(sort.mode);
-	$effect(() => saveSort(mode, sort.settings));
+	$effect(() => {
+		const m = mode;
+		if (owner) saveSort(m, sort.settings);
+	});
 
 	// Full order by set and number: pass 0 = not used (the tables of the sort page apply).
 	const order = loadOrder(sets.map((x) => x.id));
@@ -43,29 +71,29 @@
 	let frozenFrom = $state(order.frozenFrom ?? 'log');
 	/** What pass 1 of the order run under way was started with: must not change before the last pass. */
 	let fixed = $state(order.fixed ?? null);
-	const keepOrder = () => saveOrder({ ...order, frozen: $state.snapshot(frozen), frozenFrom, fixed: $state.snapshot(fixed) });
+	const keepOrder = () => owner && saveOrder({ ...order, frozen: $state.snapshot(frozen), frozenFrom, fixed: $state.snapshot(fixed) });
 	/** What each pass put into each drawer, card by card: the next pass's stack is known from it. */
 	let orderBook = loadOrderBook();
-	function pile(drawer: number, id: string, put: boolean) {
-		if (mode !== 'setnum' || orderPass < 1 || !fixed || !id || simSeed !== null) return;
-		if (!orderBook || orderBook.at !== fixed.at) orderBook = { at: fixed.at, passes: {} };
-		const piles = (orderBook.passes[orderPass] ??= Array.from({ length: 11 }, () => [] as string[]));
-		if (put) piles[drawer].push(id);
-		else {
-			const at = piles[drawer].lastIndexOf(id);
-			if (at >= 0) piles[drawer].splice(at, 1);
-		}
+	/** Bumped when the order book changes, so that what is drawn from it is drawn anew. */
+	let bookBeat = $state(0);
+	const pile: Pile = (drawer, id, put, opts) => {
+		if (mode !== 'setnum' || orderPass < 1 || !fixed || !id || simSeed !== null || !owner) return;
+		orderBook = pileCard(orderBook, fixed.at, orderPass, drawer, id, put, opts);
 		saveOrderBook(orderBook);
-	}
-	/** Pass 2 and later: the stack as the pass before built it, if the page saw all of that pass. */
-	function expectedNow(): string[] | undefined {
-		if (mode !== 'setnum' || orderPass < 2 || !fixed || !orderPlan || orderBook?.at !== fixed.at || simSeed !== null) return undefined;
-		const before = orderBook.passes[orderPass - 1];
-		// A pass that was begun already (stopped and started again) has no known place in the list: no check then.
-		if (!before || orderBook.passes[orderPass]?.some((p) => p.length)) return undefined;
-		const list = expectedStack(before, gathering(orderPlan, orderPass - 1).order, orderPlan.reversing);
-		return list.length ? list : undefined;
-	}
+		bookBeat++;
+	};
+	/** Pass 2 and later: the stack as the pass before built it, if the page saw all of that pass (lib/run/orderrun.ts). */
+	const expectedNow = () => (mode === 'setnum' && simSeed === null ? expectedFor(orderBook, fixed?.at, orderPass, orderPlan) : { word: false, why: '' });
+	/** The page stands at this pass and the book holds cards of it. */
+	const begun = $derived.by(() => {
+		void bookBeat;
+		return cardsOf(orderBook, fixed?.at, orderPass) > 0;
+	});
+	/** Why the numbering may not be changed now ('' = it may): never under a running or paused pass, never after cards of this order went through one. */
+	const numberLock = $derived.by(() => {
+		void bookBeat;
+		return numberingLock({ setnum: mode === 'setnum', running: view !== null && !['idle', 'finished'].includes(view.state), begun: orderBegun(orderBook, fixed?.at) });
+	});
 	const orderPlan = $derived.by(() => {
 		const drawers = sortDrawers(sort.settings);
 		return drawers.length >= 2 ? planPasses(frozen ?? goalOrder(cards, order.sets).map((c) => c.id), drawers, order.reversing) : null;
@@ -82,7 +110,9 @@
 	}
 	/** Numbers only the kinds in the session log. Must be done before pass 1, never between passes. */
 	function freeze() {
-		const own = new Set(inventory.log.map((r) => r.id).filter(Boolean));
+		if (numberLock) return void alert(numberLock);
+		// (a twin logged as "one of 039 / 039a" counts with both printings)
+		const own = ownedIds(inventory.log);
 		frozen = goalOrder(cards, order.sets).map((c) => c.id).filter((id) => own.has(id));
 		frozenFrom = 'log';
 		keepOrder();
@@ -95,18 +125,31 @@
 		keepOrder();
 	}
 	function unfreeze() {
+		if (numberLock) return void alert(numberLock);
 		frozen = null;
 		keepOrder();
 		orderPass = 0;
 	}
 
-	// "?sim=7&cards=500": the whole page runs against the pretend machine with random faults.
-	const query = new URLSearchParams(location.search);
-	const simSeed = query.has('sim') ? Number(query.get('sim')) || 1 : null;
 	let sim: Sim | null = null;
 
-	type LinkKind = 'mock' | 'ble' | 'serial';
-	let linkKind = $state<LinkKind>(simSeed === null && BleLink.available() ? 'ble' : 'mock');
+	// Which ways to the machine this browser has (an iPhone in Safari has neither Bluetooth nor a cable).
+	const env = readEnv();
+	const choices = linkChoices(env);
+	let linkKind = $state<LinkKind>(simSeed === null ? defaultKind(env) : 'mock');
+	/** The machine's Wi-Fi address as the owner typed it; kept on this phone. */
+	let machineText = $state(localStorage.getItem(ADDRESS_KEY) ?? '');
+	/** The chosen way cannot work here (or the address is not one): no Connect button that leads nowhere. */
+	const noWay = $derived.by(() => {
+		if (simSeed !== null) return '';
+		const c = choices.find((x) => x.kind === linkKind);
+		if (c && !c.usable) return `${c.label}: ${c.why}. Choose another way under "Machine", or see the note above.`;
+		if (linkKind === 'ws') {
+			if (!machineText.trim()) return "Type the machine's Wi-Fi address first.";
+			if (!machineAddress(machineText, env).ok) return 'This address cannot be reached from this browser (see the note above).';
+		}
+		return '';
+	});
 	let eyes = $state<'camera' | 'pretend'>(setup && simSeed === null ? 'camera' : 'pretend');
 	let count = $state(simSeed === null ? 0 : Number(query.get('cards')) || 500);
 	let onFault = $state<'stop' | 'reject'>(kept.onFault);
@@ -114,7 +157,8 @@
 	let nameCheck = $state(kept.nameCheck);
 	let strict = $state(kept.strict);
 	$effect(() => {
-		if (simSeed === null) saveRun({ onFault, twice, nameCheck, strict, orderPass });
+		const setup = { onFault, twice, nameCheck, strict, orderPass, listWord: listWordOn };
+		if (simSeed === null && owner) saveRun(setup);
 	});
 	let pretendUnread = $state(5);
 	let pairCode = $state(simSeed === null ? (localStorage.getItem('pair-code') ?? '') : '471100');
@@ -142,6 +186,28 @@
 			boardCount: run.boardCount,
 			drift: run.drift,
 			offerCounted: run.offerCounted,
+			ask: run.ask,
+			requested: run.requested,
+			undoneDrawer: run.undoneDrawer,
+			checked: run.checked,
+			checkOpen: run.checkOpen,
+			placeAsk: run.placeAsk,
+			limitNote: run.limitNote,
+			countsUnsure: run.countsUnsure,
+			unsureDrawers: [...run.unsureDrawers],
+			unsureRefused: run.unsureRefused,
+			servoCalWait: run.servoCalWait,
+			warning: run.warning,
+			restartNote: run.restartNote,
+			boardSetup: [...run.boardSetup],
+			boardFullAt: run.boardDrawers ? [...run.boardDrawers.fullAt] : null,
+			askToMs: run.askToMs,
+			fullDrawer: run.fullDrawer,
+			feederStopped: run.feederStopped,
+			feederNoCard: run.feederNoCard,
+			listWrong: [...run.listWrong],
+			protoWaiting: run.protoWaiting && connected,
+			askTo: run.askToProblem,
 			doubts: run.doubts.map((e) => ({ entry: e, card: e.card, name: e.name ?? e.code ?? 'unread card', drawer: e.sent, ...doubtWords(e.reason) })),
 			boardPaused: run.boardPaused,
 			linesLost: run.linesLost,
@@ -153,10 +219,21 @@
 			listed: run.listed,
 			listOff: run.seq?.off ?? false,
 			listOn: run.seq !== null,
+			proto: run.protoProblem,
 			log: run.log.slice(-40).join('\n')
 		};
 	});
 	const going = $derived(view !== null && ['feeding', 'looking', 'moving'].includes(view.state));
+	/** The state in one word, with its own mark: read from a step away. */
+	const chip = $derived.by((): { kind: string; word: string } => {
+		if (!view) return { kind: 'idle', word: '' };
+		if (view.linkLost || view.locked) return { kind: 'lost', word: view.linkLost ? 'NOT CONNECTED' : 'LOCKED' };
+		if (view.pausing) return { kind: 'pause', word: 'PAUSING' };
+		if (view.state === 'paused') return { kind: 'pause', word: 'PAUSED' };
+		if (view.state === 'finished') return { kind: 'done', word: 'FINISHED' };
+		if (view.state === 'idle') return { kind: 'idle', word: 'READY' };
+		return { kind: 'run', word: 'RUNNING' };
+	});
 	// No "new version: reload now" while a run is going or paused.
 	$effect(() => {
 		running.on = view !== null && view.state !== 'idle' && view.state !== 'finished';
@@ -170,7 +247,7 @@
 	const OPEN_KEY = 'run-open-v1';
 	let openStored = '';
 	function keepOpen() {
-		if (simSeed !== null || !run) return;
+		if (simSeed !== null || !run || !owner) return;
 		const text = JSON.stringify(run.snapshot());
 		if (text === openStored) return;
 		openStored = text;
@@ -203,12 +280,19 @@
 	// stands or the page is hidden, and a full store is said instead of breaking the run.
 	let storeError = $state<string | null>(null);
 	let writeTimer: ReturnType<typeof setTimeout> | null = null;
+	/** This tab changed the log since it was last stored. Nothing else is ever written (a tab that only looked must not overwrite a newer log). */
+	let dirty = false;
+	/** Characters of the stored log; a phone's store ends at about 2.5 (Safari) to 5 million. */
+	let storedSize = $state(0);
 	function writeInventory() {
 		if (writeTimer) clearTimeout(writeTimer);
 		writeTimer = null;
-		if (simSeed !== null) return;
+		if (simSeed !== null || !owner || !dirty) return;
 		try {
-			localStorage.setItem(INVENTORY_KEY, JSON.stringify(inventory));
+			const text = JSON.stringify(inventory);
+			localStorage.setItem(INVENTORY_KEY, text);
+			storedSize = text.length;
+			dirty = false;
 			storeError = null;
 		} catch (e) {
 			storeError = `The session log could not be stored on this device (${e instanceof Error ? e.name : 'error'}). It is complete in this page: download the CSV before closing it.`;
@@ -216,12 +300,17 @@
 	}
 	function keepInventory(now = false) {
 		if (simSeed !== null) return;
+		dirty = true;
 		if (now || !run || !['feeding', 'looking', 'moving'].includes(run.state)) return writeInventory();
 		writeTimer ??= setTimeout(writeInventory, 2000);
 	}
 	const onHide = () => document.visibilityState === 'hidden' && writeInventory();
 	document.addEventListener('visibilitychange', onHide);
-	window.addEventListener('pagehide', writeInventory);
+	const onLeave = () => {
+		writeInventory();
+		claim?.release();
+	};
+	window.addEventListener('pagehide', onLeave);
 	const capacity = $derived(simSeed === null ? sort.settings.capacity : new Array<number>(10).fill(0));
 	const tiles = $derived(drawerStates(inventory, capacity));
 	const worth = $derived(totalValue(inventory));
@@ -231,56 +320,13 @@
 
 	/** Cards the board has confirmed go into the inventory, once each. */
 	let booked = new Map<Entry, LogRow>();
+	const priceOf = (id: string) => prices.eur[id] ?? null;
 	function book() {
 		if (!run) return;
-		let added = false;
-		for (const e of run.entries) {
-			const row = booked.get(e);
-			if (row) {
-				// L4, H3: the board's later word on a card that is already in the log.
-				if (e.doneSlot === null && e.undone && !row.check.includes('count taken back')) {
-					pile(row.drawer, row.id, false);
-					takeBack(inventory, row, 'count taken back by the machine: the card slid back onto the platform');
-					added = true;
-				} else if (e.doneSlot !== null && e.doneSlot !== row.drawer) {
-					if (row.kind === 'sorted') {
-						pile(row.drawer, row.id, false);
-						pile(e.doneSlot, row.id, true);
-					}
-					moveRow(inventory, row, e.doneSlot);
-					added = true;
-				}
-				continue;
-			}
-			if (e.doneSlot === null) continue;
-			// R5-1: booked before a reload: its line is in the stored log (unless that was not written in time).
-			if (e.stored) {
-				const old = inventory.log.findLast((r) => r.time === e.time && r.drawer === e.doneSlot && r.code === (e.code ?? ''));
-				if (old) {
-					booked.set(e, old);
-					continue;
-				}
-			}
-			const fresh: LogRow = {
-				time: e.time,
-				code: e.code ?? '',
-				id: e.id ?? '',
-				name: e.name ?? '',
-				drawer: e.doneSlot,
-				kind: e.looks === 0 ? 'machine' : e.kind,
-				price: e.id ? (prices.eur[e.id] ?? null) : null,
-				ms: e.lookMs,
-				check: [e.check, e.oneOf ? `one of ${e.oneOf.join(' / ')}: the reader cannot tell them apart (same drawer)` : ''].filter(Boolean).join('; '),
-				...(e.oneOf ? { oneOf: [...e.oneOf] } : {}),
-				...(e.listed ? { listed: e.listed } : {})
-			};
-			addRow(inventory, fresh);
-			if (fresh.kind === 'sorted') pile(fresh.drawer, fresh.id, true);
-			// The row as the page's state holds it (a proxy), so that later corrections find it.
-			booked.set(e, inventory.log.at(-1)!);
-			added = true;
-		}
-		if (added) keepInventory();
+		// (a count taken back for a card of a run that is already put away: its row leaves that run's list)
+		let changed = false;
+		for (const e of run.pastBack) if (e.undone && takeBackPast(e, booked, inventory, pile)) changed = true;
+		if (bookEntries(run.entries, booked, inventory, priceOf, pile) || changed) keepInventory();
 	}
 	/** A red-list reason is "<why this drawer> (<why to look>)": the owner reads why to look first. */
 	function doubtWords(reason: string): { why: string; plan: string } {
@@ -303,24 +349,46 @@
 		if (writeTimer && run && !['feeding', 'looking', 'moving'].includes(run.state)) writeInventory();
 		beat++;
 	}
-	// The board counts the cards per drawer too and takes none above its limit (98 / 48). The owner's
+	// The board counts the cards per drawer too and takes none above its limit (98 of 100). The owner's
 	// word "emptied" goes to both. If it could not be sent (no connection), it is owed and sent with
 	// the next comparison of the counts.
 	let owed = new Set<number>();
 	/** Drawers where the machine counts more cards than this page, and nobody said they were emptied. */
 	let boardAhead = $state<{ drawer: number; board: number; page: number }[]>([]);
-	function emptied(drawer: number) {
-		emptyDrawer(inventory, drawer);
+	/** The last "emptied" tap can be taken back for 10 s: one mis-tap must not lose the counts (review 6, finding 6). */
+	let undo = $state<{ label: string; back: () => void } | null>(null);
+	let undoTimer: ReturnType<typeof setTimeout> | null = null;
+	const UNDO_MS = 10_000;
+	function emptiedSome(drawers: number[]) {
+		const had = drawers.map((d) => inventory.drawers[d].length);
+		const board = drawers.map((d) => run?.boardDrawers?.fill[d] ?? null);
+		const aheadBefore = boardAhead;
+		const taken = emptyDrawers(inventory, drawers);
 		keepInventory(true);
-		boardAhead = boardAhead.filter((b) => b.drawer !== drawer);
-		void tellEmptied(drawer);
+		boardAhead = boardAhead.filter((b) => !drawers.includes(b.drawer));
+		void tellEmptied(drawers.length === 10 ? 'all' : drawers[0]);
+		const cards = had.reduce((n, c) => n + c, 0);
+		if (undoTimer) clearTimeout(undoTimer);
+		undo = {
+			label: drawers.length === 10 ? `All drawer counts set to 0 (${cards} cards).` : `Drawer ${drawers[0]} set to 0 (it held ${cards}).`,
+			back: () => {
+				undoEmptied(inventory, taken);
+				keepInventory(true);
+				boardAhead = aheadBefore;
+				// The board gets its own number back (or the page's, if it never said one).
+				drawers.forEach((d, i) => {
+					// (the page's own count if the board's last word is older than the cards that fell since)
+					const n = Math.max(board[i] ?? 0, had[i]);
+					owed.delete(d);
+					if (n > 0) void run?.setDrawer(d, n);
+				});
+				undo = null;
+			}
+		};
+		undoTimer = setTimeout(() => (undo = null), UNDO_MS);
 	}
-	function emptiedAll() {
-		for (let d = 1; d <= 10; d++) emptyDrawer(inventory, d);
-		keepInventory(true);
-		boardAhead = [];
-		void tellEmptied('all');
-	}
+	const emptied = (drawer: number) => emptiedSome([drawer]);
+	const emptiedAll = () => emptiedSome([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 	async function tellEmptied(what: number | 'all') {
 		const sent = run && connected ? await run.emptied(what) : false;
 		for (let d = 1; d <= 10; d++) {
@@ -335,9 +403,12 @@
 		const ahead: typeof boardAhead = [];
 		for (let d = 1; d <= 10; d++) {
 			const page = inventory.drawers[d].length;
-			// The board has forgotten (power-off), or an "emptied" is owed: the page's book is sent.
-			if (fill[d] < page || (owed.has(d) && fill[d] !== page)) void run.setDrawer(d, page);
-			else if (fill[d] > page) ahead.push({ drawer: d, board: fill[d], page });
+			// An "emptied" is owed (the owner's own word, said without a connection): the page's book is sent.
+			// The board counts FEWER cards than this page (it has forgotten, or lost power in a run): nothing is sent by
+			// itself (firmware review 6: a count sent silently would end the board's "counts unsure" guard); the owner
+			// sees both numbers and says which is right.
+			if (owed.has(d) && fill[d] !== page) void run.setDrawer(d, page);
+			else if (fill[d] !== page) ahead.push({ drawer: d, board: fill[d], page });
 			owed.delete(d);
 		}
 		boardAhead = ahead;
@@ -346,6 +417,28 @@
 	function trustPage(drawer: number) {
 		void run?.setDrawer(drawer, inventory.drawers[drawer].length);
 		boardAhead = boardAhead.filter((b) => b.drawer !== drawer);
+	}
+	/** After a power cut the board sorts nothing until the drawers are named. The owner's word, then the start once more. */
+	let unsureBusy = $state(false);
+	async function nameUnsure(emptiedThem: boolean) {
+		if (!run || unsureBusy) return;
+		unsureBusy = true;
+		try {
+			const again = run.unsureRefused;
+			const unsure = run.unsureDrawers.length ? [...run.unsureDrawers] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+			let ok: boolean;
+			if (emptiedThem) {
+				emptyDrawers(inventory, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+				keepInventory(true);
+				ok = await run.nameUnsure(null);
+			} else ok = await run.nameUnsure(inventory.drawers.map((d) => d?.length ?? 0));
+			if (!ok) return;
+			for (const d of emptiedThem ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : unsure) owed.delete(d);
+			boardAhead = boardAhead.filter((b) => !(emptiedThem || unsure.includes(b.drawer)));
+			if (again && run.state === 'idle') await start(emptiedThem ? undefined : 'keep');
+		} finally {
+			unsureBusy = false;
+		}
 	}
 	function clearSession() {
 		if (!confirm('Forget the whole session log and all drawer counts?')) return;
@@ -405,7 +498,7 @@
 		return out.card ? { card: out.card, why: out.why } : null;
 	}
 	/** The last look that named a card: its picture, for the name check. */
-	let lastRead: { pic: ImageData; turn: Turn | null; weakest: number } | null = null;
+	let lastRead: { pic: ImageData; turn: Turn | null; weakest: number; id: string } | null = null;
 	let looks = 0;
 
 	/** One look through the camera: does the card lie right, and what is it. */
@@ -432,7 +525,8 @@
 		});
 		const c = found.code;
 		const card = c ? (cardByPrint(c.set, c.number, c.total) ?? null) : null;
-		if (card) lastRead = { pic, turn: found.turn, weakest: found.weakest };
+		// Strict judges the weakest character over ALL looks of this card that named it, not the last look only.
+		if (card) lastRead = { pic, turn: found.turn, weakest: lastRead?.id === card.id ? Math.min(lastRead.weakest, found.weakest) : found.weakest, id: card.id };
 		// Every look at this card counts as evidence: a line of an earlier look that speaks against is kept.
 		lastSeen = { pic, turn: found.turn ?? lastSeen?.turn ?? null, lines: [...(lastSeen?.lines ?? []), ...found.lines] };
 		return {
@@ -446,16 +540,8 @@
 			markNote: found.mark?.why
 		};
 	}
-	/** Every twin of the card goes to the same drawer and, in a full order, to the same place. */
-	function sameDrawer(card: Card): boolean {
-		const mine = planFor(card);
-		return twinCards(card).every((twin) => {
-			const other = planFor(twin);
-			if (other.drawer !== mine.drawer || other.kind !== mine.kind) return false;
-			// Full order: two printings are two places, in every pass.
-			return !(mode === 'setnum' && orderPass > 0 && mine.kind === 'sorted');
-		});
-	}
+	/** Every twin of the card goes to the same drawer and, in a full order, to the same place (lib/run/booking.ts). */
+	const sameDrawer = (card: Card) => sameDrawerOf(card, planFor, mode === 'setnum' && orderPass > 0);
 	const needsMark = (card: Card | null) => card !== null && twinCards(card).length > 0 && !sameDrawer(card);
 
 	/** After the code: the name on the card and, in "strict", the certainty of the digits have the last word. */
@@ -529,7 +615,14 @@
 				run = sim.run;
 				await link.open();
 			} else {
-				link = linkKind === 'mock' ? new MockMachine() : linkKind === 'ble' ? new BleLink() : new SerialLink();
+				let address = '';
+				if (linkKind === 'ws') {
+					const checked = machineAddress(machineText, env);
+					if (!checked.ok) throw new Error(checked.error);
+					address = checked.url;
+					localStorage.setItem(ADDRESS_KEY, machineText.trim());
+				}
+				link = makeLink(linkKind, address);
 				const once = () => (eyes === 'camera' ? cameraLook() : pretendLook());
 				run = new SortRun(
 					link,
@@ -537,9 +630,11 @@
 						// M10: `wanted` ends a look whose card is gone or whose time is up.
 						look: async (wanted) => {
 							lastSeen = null;
+							lastRead = null;
 							return lastWord(await (twice ? agreeingLook(once, 8, undefined, wanted) : once()), wanted);
 						},
 						witness: listWord,
+						pileCheck: (id) => pileNow?.see(id) ?? false,
 						plan: planFor,
 						full: (drawer) => isFull(inventory, sort.settings.capacity, drawer),
 						drawers: squareDrawers,
@@ -624,7 +719,8 @@
 	onDestroy(() => {
 		writeInventory();
 		document.removeEventListener('visibilitychange', onHide);
-		window.removeEventListener('pagehide', writeInventory);
+		window.removeEventListener('pagehide', onLeave);
+		claim?.release();
 		document.removeEventListener('visibilitychange', onVisible);
 		void disconnect();
 	});
@@ -632,6 +728,10 @@
 	/** Reasons not to start. Empty = fine. */
 	const blockers = $derived.by(() => {
 		const out: string[] = [];
+		// Page and board must speak the same wording of the lines (the phone may hold an older copy of this page).
+		if (view?.proto) out.push(view.proto);
+		else if (view?.protoWaiting) out.push('Asking the machine which wording of the lines it speaks… (Start is free as soon as it has answered.)');
+		if (view?.askTo) out.push(view.askTo);
 		// The first look must not wait for the reader to load: the board gives a card 10 s, loading can take longer.
 		if (connected && eyes === 'camera' && simSeed === null && camera && !readerReady)
 			out.push(readerError ? `The text reader could not be loaded (${readerError}). Load the page again while online.` : 'The text reader is still loading (once after the page was opened; some seconds, on a slow phone up to a minute). Start is free as soon as it is ready.');
@@ -642,13 +742,15 @@
 		// H4: without the empty platform there is no "lies wrong" check, and the owner's rule "crooked or double: stop" would not exist.
 		if (eyes === 'camera' && linkKind !== 'mock' && simSeed === null && setup && !setup.empty) out.push('The empty platform was not taken in the dock reader, so a crooked card or a double could not be seen. Take it there first (step "empty platform").');
 		// M9: later passes need the numbering of pass 1.
-		if (mode === 'setnum' && orderPass > 1 && !frozen) out.push(`Pass ${orderPass} needs the numbering that pass 1 fixed, and none is stored. Start again with pass 1.`);
+		if (mode === 'setnum' && orderPass > 1 && !frozen) out.push(`Pass ${orderPass} needs the numbering that pass 1 fixed, and none is stored. Begin a new full order with pass 1.`);
 		// Changing which drawers sort, or how the piles are fed, between passes breaks the order (plancheck).
 		if (mode === 'setnum' && orderPass > 1 && fixed && (fixed.reject !== sort.settings.rejectDrawer || fixed.reversing !== order.reversing))
 			out.push(
 				`This full order was started (pass 1) with reject drawer ${fixed.reject || 'none'} and piles ${fixed.reversing ? 'turned over' : 'not turned over'}. Now the sort page says reject drawer ${sort.settings.rejectDrawer || 'none'} and piles ${order.reversing ? 'turned over' : 'not turned over'}. Between passes that breaks the order: set it back on the sort page, or start again with pass 1.`
 			);
-		if (mode === 'setnum' && orderPlan && orderPass > orderPlan.passes) out.push(`The plan has only ${orderPlan.passes} passes; choose the pass again.`);
+		if (mode === 'setnum' && orderPass >= 1 && fixed?.mark && (orderPass > 1 || begun) && fixed.mark !== numberingMark(frozen))
+			out.push('The numbering of the cards is not the one pass 1 of this full order was started with, so the piles would not join into the order. Begin a new full order with pass 1 (all cards through pass 1 again).');
+		if (mode === 'setnum' && orderPlan && orderPass > orderPlan.passes) out.push(`The plan has only ${orderPlan.passes} passes, the page stands at pass ${orderPass}: begin a new full order.`);
 		if (mode === 'value' && linkKind !== 'mock' && simSeed === null && /^SAMPLE/.test(prices.source)) out.push('The price list holds made-up sample prices: sorting real cards by value is switched off until a real price file is built.');
 		return out;
 	});
@@ -663,6 +765,42 @@
 		homed = true;
 		await run.home();
 	}
+	/** After "left at an unusual time": the owner found the counted card in a neighbour drawer. The log follows, then the run goes on. */
+	async function foundIn(drawer: number) {
+		const entry = run?.checked;
+		if (!run || !entry) return;
+		if (!confirm(`The card lies in drawer ${drawer}, not in drawer ${entry.doneSlot}? The list and the machine's drawer counts are corrected.`)) return;
+		await run.foundIn(entry, drawer);
+		beat++;
+		await act('resume');
+	}
+	/** The same on a board that does not count that card before its pause (firmware 51cef40): counted now, listed in the drawer it lies in. */
+	/** The board's question after a corner sensor read something in a pause: did a card come out of a drawer mouth or the pipe? */
+	async function place(tookOut: boolean) {
+		if (!run || !run.placeAsk) return;
+		await run.answerPlace(tookOut);
+		beat++;
+	}
+	/** The machine's own limit of one drawer (cap1 .. cap10): changed and saved on the machine. Not while cards are sorted. */
+	let limitDrawer = $state(1);
+	let limitCards = $state(6);
+	async function setLimit() {
+		if (!run) return;
+		await run.setLimit(limitDrawer, limitCards);
+		beat++;
+	}
+	async function countedIn(drawer: number) {
+		if (!run || run.checkOpen === null) return;
+		if (!confirm(`The card lies in drawer ${drawer}, not in drawer ${run.checkOpen}? It is counted and listed in drawer ${drawer}.`)) return;
+		await run.countElsewhere(drawer);
+		beat++;
+	}
+	/** At "The feeder stopped": the owner says the stack is empty. The run ends as finished. */
+	async function feederEmpty() {
+		if (!run) return;
+		await run.finish();
+		beat++;
+	}
 	async function forget() {
 		if (!run || !confirm('Forget this run on the machine? The drawer counts stay.')) return;
 		await run.drop();
@@ -671,49 +809,105 @@
 	function settle(entry: Entry, fell: boolean) {
 		if (!run) return;
 		run.settleDoubt(entry, fell);
-		// The run's list may have been started afresh since: book the card into the log here.
-		if (fell && !booked.has(entry) && entry.doneSlot !== null) {
-			addRow(inventory, { time: entry.time, code: entry.code ?? '', id: entry.id ?? '', name: entry.name ?? '', drawer: entry.doneSlot, kind: entry.kind, price: entry.id ? (prices.eur[entry.id] ?? null) : null, ms: entry.lookMs, check: 'found in the drawer by hand after a restart of the machine' });
-			booked.set(entry, inventory.log.at(-1)!);
-			keepInventory(true);
-		}
+		// Into the log and into the order book (the pile holds the card, so the next pass's list must too).
+		if (fell && bookByHand(entry, booked, inventory, priceOf, pile)) keepInventory(true);
 		beat++;
 	}
 	/** A run stands paused on the board that this page did not start (the page was loaded anew). */
 	async function takeOver(goOn: boolean) {
 		if (!run) return;
+		// The owner's settings, not the defaults (the pass decides "lay aside" or "back on the stack").
+		if (simSeed === null) run.settings = { ...defaultRun, count, onFault, rejectDrawer: sort.settings.rejectDrawer, orderPass: mode === 'setnum' ? orderPass : 0 };
 		run.adopt();
 		if (!goOn) await run.drop();
 	}
 
-	async function act(what: 'start' | 'stop' | 'resume' | 'counted' | 'tookoff' | 'pause') {
-		if (!run) return;
+	/** "Are all drawers empty?" is asked on the page with two named buttons, never as OK / Cancel (review 6, finding 6). */
+	let askEmpty = $state<{ lying: number; onBoard: number } | null>(null);
+	/** Pass 2+: the check of the first cards that needs no book (lib/run/orderrun.ts PileOrder). */
+	let pileNow: PileOrder | null = null;
+	let listWordOn = $state(kept.listWord);
+	/** A new full order: what pass 1 is started with is fixed, and the book of an order before is dropped. Only ever on the owner's word. */
+	function beginOrder() {
+		fixed = { reject: sort.settings.rejectDrawer, reversing: order.reversing, at: Date.now() };
+		orderBook = { at: fixed.at, passes: {} };
+		saveOrderBook(orderBook);
+		keepOrder();
+		bookBeat++;
+	}
+	async function start(answer?: 'keep' | 'empty') {
+		if (!run || blockers.length) return;
 		error = null;
 		try {
-			if (what === 'start') {
-				if (blockers.length) return;
-				if (simSeed === null) run.settings = { ...defaultRun, count, onFault, rejectDrawer: sort.settings.rejectDrawer, orderPass: mode === 'setnum' ? orderPass : 0 };
-				if (mode === 'setnum' && orderPass === 1 && !frozen) freezeList();
-				// Asked, never assumed: only the owner knows whether the drawers were emptied.
-				const lying = inventory.drawers.reduce((n, d) => n + d.length, 0);
-				const onBoard = run.boardDrawers?.fill.reduce((n, c) => n + c, 0) ?? 0;
-				if (simSeed === null && (lying > 0 || onBoard > 0) && confirm(`Are ALL drawers empty now?\n\nOK: yes, all are empty (the counts are set to 0, here and on the machine).\nCancel: no, cards lie in them (the counts stay: ${lying} here, ${onBoard} on the machine).`)) emptiedAll();
-				if (mode === 'setnum' && orderPass >= 1 && simSeed === null) {
-					// Pass 1 with empty drawers begins a new order run; with cards in the drawers it goes on (the
-					// rest of the stack, or the reject pile once more).
-					const still = inventory.drawers.reduce((n, d) => n + d.length, 0);
-					if (orderPass === 1 && (still === 0 || !fixed)) {
-						fixed = { reject: sort.settings.rejectDrawer, reversing: order.reversing, at: Date.now() };
-						orderBook = { at: fixed.at, passes: {} };
-						saveOrderBook(orderBook);
-						keepOrder();
-					}
-					// The stack check needs real reads: the pretend camera names random cards, it would only raise false alarms.
-					run.settings = { ...run.settings, expected: eyes === 'camera' ? expectedNow() : undefined };
+			// Asked, never assumed: only the owner knows whether the drawers were emptied.
+			const lying = inventory.drawers.reduce((n, d) => n + d.length, 0);
+			const onBoard = run.boardDrawers?.fill.reduce((n, c) => n + c, 0) ?? 0;
+			if (simSeed === null && answer === undefined && (lying > 0 || onBoard > 0)) {
+				askEmpty = { lying, onBoard };
+				return;
+			}
+			askEmpty = null;
+			if (answer === 'empty') emptiedAll();
+			if (simSeed === null) run.settings = { ...defaultRun, count, onFault, rejectDrawer: sort.settings.rejectDrawer, orderPass: mode === 'setnum' ? orderPass : 0 };
+			if (mode === 'setnum' && orderPass === 1 && !frozen) freezeList();
+			pileNow = null;
+			if (mode === 'setnum' && orderPass >= 1 && simSeed === null) {
+				// (never because the drawer counts happen to be 0: 3,000 cards are several feeder loads of pass 1)
+				if (!fixed) beginOrder();
+				// The numbering this order is built on, noted at the first start of pass 1.
+				if (fixed && orderPass === 1 && !orderBegun(orderBook, fixed.at)) {
+					fixed = { ...fixed, mark: numberingMark(frozen) };
+					keepOrder();
 				}
-				booked = new Map();
-				await run.start();
-			} else if (what === 'stop') await run.stop();
+				// Both stack checks need real reads: the pretend camera names random cards, it would only raise false alarms.
+				const stack = eyes === 'camera' ? expectedNow() : { word: false, why: '' };
+				run.settings = { ...run.settings, expected: 'list' in stack ? stack.list : undefined, listWord: listWordOn && stack.word };
+				if (eyes === 'camera' && orderPlan && orderPlaces) pileNow = pileOrderFor(orderPlan, orderPlaces, orderPass);
+			}
+			booked = new Map();
+			await run.start();
+		} catch (e) {
+			error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+		}
+	}
+	/** What can be started next in a full order; the page keeps the pass number, the owner never picks it. */
+	const steps = $derived(mode === 'setnum' && orderPass > 0 && orderPlan ? passSteps(orderPass, orderPlan.passes, begun) : null);
+	const stackNote = $derived.by(() => {
+		void bookBeat;
+		return mode === 'setnum' && orderPass > 1 && simSeed === null ? expectedFor(orderBook, fixed?.at, orderPass, orderPlan).why : '';
+	});
+	function startPass(pass: number) {
+		orderPass = pass;
+		void start();
+	}
+	function moreCards() {
+		if (confirm(moreWords(orderPass))) void start();
+	}
+	function repeatPass() {
+		const words = repeatWords(orderPass, order.reversing);
+		if (!words.ok) return alert(words.text);
+		if (!confirm(words.text)) return;
+		orderBook = forgetPass(orderBook, fixed?.at, orderPass);
+		saveOrderBook(orderBook);
+		bookBeat++;
+		void start();
+	}
+	function newOrder() {
+		if (!confirm('Begin a new full order with pass 1?\n\nOnly if ALL cards go through pass 1 again. The page forgets what it noted for the passes of the order under way.')) return;
+		beginOrder();
+		orderPass = 1;
+	}
+	/** "By the tables" or "in passes"; coming back to the passes, the page stands where its book stands. */
+	function setPasses(on: boolean) {
+		orderPass = on ? standingPass(orderBook, fixed?.at) : 0;
+	}
+
+	async function act(what: 'start' | 'stop' | 'resume' | 'counted' | 'tookoff' | 'pause') {
+		if (!run) return;
+		if (what === 'start') return start();
+		error = null;
+		try {
+			if (what === 'stop') await run.stop();
 			else if (what === 'counted') await run.resume(true);
 			else if (what === 'tookoff') await run.resume(false, true);
 			else if (what === 'pause') await run.pause();
@@ -747,7 +941,29 @@
 	{#if !going}<Nav />{/if}
 	<h1>Sorting run{simSeed !== null ? ' (simulation)' : ''}</h1>
 
-	{#if !connected}
+	{#if ownerKnown && !owner}
+		<div class="bad">
+			<p><strong>The run is open in another tab.</strong> This tab stores nothing and sends nothing to the machine, so that the two cannot overwrite each other's session log. Go on in the other tab, or close it and press the button.</p>
+			<button onclick={() => location.reload()}>The other tab is closed: use this one</button>
+		</div>
+	{/if}
+	{#if undo}
+		<div class="undo" role="status">
+			<span>{undo.label}</span>
+			<button class="main" onclick={() => undo?.back()}>Undo</button>
+		</div>
+	{/if}
+	{#if askEmpty}
+		<section class="status alarm" role="group" aria-label="Are the drawers empty?">
+			<h2>Are the drawers empty?</h2>
+			<p class="steps">The counts say {askEmpty.lying} card(s) lie in the drawers (this page) and {askEmpty.onBoard} (the machine). A count set to 0 over a drawer that still holds cards lets the drawer overflow.</p>
+			<button class="main big" onclick={() => start('keep')}>Cards still lie in the drawers: keep the counts</button>
+			<button class="big" onclick={() => start('empty')}>All drawers are empty: set the counts to 0</button>
+			<p><button onclick={() => (askEmpty = null)}>Do not start</button></p>
+		</section>
+	{/if}
+
+	{#if !connected && owner}
 		<p>
 			The machine feeds a card and says "card ready". This page looks at it, picks the drawer from
 			the <a href={resolve('/sort')}>sort tables</a> and answers.
@@ -756,11 +972,18 @@
 			<label>
 				Machine
 				<select bind:value={linkKind} disabled={simSeed !== null}>
-					<option value="ble" disabled={!BleLink.available()}>Bluetooth{BleLink.available() ? '' : ': not in this browser'}</option>
-					<option value="serial" disabled={!SerialLink.available()}>USB cable{SerialLink.available() ? '' : ': not in this browser'}</option>
-					<option value="mock">Pretend machine</option>
+					<!-- Wi-Fi is listed only where the browser can open such a line at all. -->
+					{#each choices.filter((c) => c.kind !== 'ws' || c.usable) as c (c.kind)}
+						<option value={c.kind} disabled={!c.usable}>{c.label}{c.usable ? '' : `: ${c.why}`}</option>
+					{/each}
 				</select>
 			</label>
+			{#if linkKind === 'ws'}
+				<label>
+					Machine's Wi-Fi address
+					<input type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" size="18" bind:value={machineText} placeholder="192.168.4.1 or a name" />
+				</label>
+			{/if}
 			<label>
 				Code from the board
 				<input type="text" inputmode="numeric" maxlength="6" size="8" bind:value={pairCode} placeholder="6 digits" />
@@ -774,75 +997,42 @@
 			</label>
 		</div>
 		<div class="row">
-			<button class="main big" onclick={connect} disabled={busy}>{busy ? 'Connecting…' : 'Connect'}</button>
+			{#if simSeed === null}<LinkAdvice kind={linkKind} address={machineText} {env} />{/if}
+			{#if noWay}<p class="why">{noWay}</p>{/if}
+			<button class="main big" onclick={connect} disabled={busy || noWay !== ''}>{busy ? 'Connecting…' : 'Connect'}</button>
 		</div>
 	{/if}
 
-	{#if connected && !going}
-		<div class="row">
-			<label>
-				Sort by
-				<select bind:value={mode} disabled={midRun}>
-					{#each MODES as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
-				</select>
-			</label>
-			{#if mode === 'setnum' && orderPlan}
-				<label>
-					Set and number
-					<select bind:value={orderPass} disabled={midRun}>
-						<option value={0}>by the tables of the sort page</option>
-						{#each Array.from({ length: orderPlan.passes }, (_, i) => i + 1) as p (p)}<option value={p}>full order: pass {p} of {orderPlan.passes}</option>{/each}
-					</select>
-				</label>
+	{#snippet startButtons(plain: string)}
+		{#if steps}
+			<!-- Full order: one button for what comes next; the pass number is the page's. -->
+			{#if stackNote}<p class="warn">{stackNote}</p>{/if}
+			{#if steps.complete}
+				<p class="good">Pass {orderPass} was the last pass: when the whole stack went through it, the order is complete.</p>
+			{:else}
+				<button class="main big" onclick={() => startPass(steps.next)} disabled={blockers.length > 0}>{steps.label}</button>
 			{/if}
-			<label>Cards (0 = until stopped) <input type="number" min="0" bind:value={count} /></label>
-			<label>
-				A card that lies wrong
-				<select bind:value={onFault}>
-					<option value="stop">stops the machine</option>
-					<option value="reject">goes to the reject drawer</option>
-				</select>
-			</label>
-			<label><input type="checkbox" bind:checked={twice} /> Two reads must agree</label>
-			{#if eyes === 'camera'}
-				<label><input type="checkbox" bind:checked={nameCheck} /> Check the name on the card</label>
-				<label><input type="checkbox" bind:checked={strict} /> Strict: reject look-alike codes that are not certain</label>
+			{#if steps.more}
+				<button class="big" onclick={moreCards} disabled={blockers.length > 0}>More cards of pass {steps.more}</button>
 			{/if}
-			{#if eyes === 'pretend' && simSeed === null}
-				<label>Pretend unread (%) <input type="number" min="0" max="100" bind:value={pretendUnread} /></label>
-			{/if}
-			<button onclick={disconnect}>Disconnect</button>
-		</div>
-		{#if eyes === 'camera' && setup && !setup.empty && linkKind === 'mock'}
-			<p class="warn">The empty platform was not taken in the dock reader: cards are read, but not checked for lying right. With the real machine the run does not start like this.</p>
+			<details class="odd">
+				<summary>A pass went wrong</summary>
+				<p class="note">The page keeps count of the passes. Only if the stack and the page no longer fit:</p>
+				<button class="danger" onclick={repeatPass} disabled={blockers.length > 0}>Repeat pass {orderPass} from its beginning</button>
+				<button class="danger" onclick={newOrder}>Begin a new full order (pass 1)</button>
+			</details>
+		{:else}
+			<button class="main big" onclick={() => act('start')} disabled={blockers.length > 0}>{plain}</button>
 		{/if}
-		{#if reader}<p class="note">Text reader: {reader}.</p>{/if}
-		{#if mode === 'value'}<p class="note warn">Prices: {prices.source}.</p>{/if}
-		{#if mode === 'setnum' && orderPlan}
-			<p class="note">
-				Full order: {orderPlan.kinds.length} card kinds ({frozen ? (frozenFrom === 'list' ? 'whole list as it was at pass 1, fixed' : 'only those of the session log, fixed') : 'whole list of the chosen sets; pass 1 fixes it'}), {orderPlan.passes} passes.
-				{#if orderPass > 0}After this pass:{/if}
-			</p>
-			{#if orderPass > 0}
-				<ol class="note">
-					{#each gathering(orderPlan, orderPass, sort.settings.rejectDrawer).steps as step (step)}<li>{step}</li>{/each}
-					<li>Then press "All drawers emptied".</li>
-				</ol>
-			{/if}
-			<div class="row">
-				{#if frozen}
-					<button onclick={unfreeze} disabled={orderPass > 1}>Number the whole list again</button>
-				{:else}
-					<button onclick={freeze} disabled={orderPass > 1 || !inventory.log.length}>Number only the cards of the session log (before pass 1)</button>
-				{/if}
-				<button onclick={emptiedAll}>All drawers emptied</button>
-			</div>
-		{/if}
-	{/if}
+	{/snippet}
 
-	{#if view}
+	{#if view && !askEmpty}
 		<!-- The part to read from a step away. -->
 		<section class="status {view.state}" class:alarm={view.state === 'paused' || view.linkLost || view.locked} aria-live="polite">
+			<p class="chip {chip.kind}"><span class="mark" aria-hidden="true"></span>{chip.word}</p>
+			{#if steps && orderPlan}
+				<Stepper passes={orderPlan.passes} pass={orderPass} state={going ? 'running' : view.state === 'paused' ? 'paused' : view.state === 'finished' || begun ? 'done' : 'ready'} />
+			{/if}
 			{#if view.linkLost}
 				<h2>Connection lost</h2>
 				{#if view.locked}<p class="why">{view.message}</p>{:else}<p>The machine finishes the card in work and pauses by itself.</p>{/if}
@@ -868,14 +1058,14 @@
 			{:else if view.pausing}
 				<h2>Wait…</h2>
 				<p class="steps">The machine finishes the card in work. Do NOT pull a drawer yet.</p>
-			{:else if view.state === 'paused' && /Paused on request|is full/.test(view.message)}
-				<h2>{view.last?.full || /Drawer \d+ is full/.test(view.message) ? `Drawer ${view.message.match(/drawer (\d+) is full/i)?.[1] ?? ''} is full` : 'Paused: drawers may come out now'}</h2>
+			{:else if view.state === 'paused' && (view.requested || view.fullDrawer !== null)}
+				<h2>{view.fullDrawer !== null ? `Drawer ${view.fullDrawer} is full` : 'Paused: drawers may come out now'}</h2>
 				{#if mode === 'setnum' && orderPass > 0}
 					<p class="warn">FULL ORDER: KEEP the pile you take out, without shuffling, and remember its drawer. It is the EARLIER part of that drawer: at gathering it goes UNDER the cards that fall into the drawer afterwards{order.reversing ? ' (join the parts first, then turn the whole pile over)' : ''}.</p>
 				{/if}
 				<p class="steps">Take the drawer out, empty it, push it back in, and say which one. {view.message.includes('Take the card off the platform') ? 'Take the card off the platform and put it back on the stack.' : 'A card on the platform stays there.'} Resume only when every drawer is back.</p>
 				<div class="row centre">
-					{#each tiles.filter((t) => t.count > 0 || String(t.drawer) === view?.message.match(/drawer (\d+) is full/i)?.[1]) as t (t.drawer)}
+					{#each tiles.filter((t) => t.count > 0 || t.drawer === view?.fullDrawer) as t (t.drawer)}
 						<button onclick={() => emptied(t.drawer)}>I emptied drawer {t.drawer} ({t.count})</button>
 					{/each}
 				</div>
@@ -887,15 +1077,38 @@
 						{#if checkDrawers.length}Look into drawer{checkDrawers.length > 1 ? 's' : ''} {checkDrawers.join(', ')}
 						{:else if view.last?.full}Drawer {view.message.match(/drawer (\d+) is full/i)?.[1] ?? ''} is full
 						{:else if view.last?.hold}The stack is not in the order the page built
+						{:else if view.ask === 'unknown' && view.undoneDrawer !== null}Did a card fall back?
+						{:else if view.ask === 'unknown'}Is the card still on the platform?
+						{:else if view.feederStopped}The feeder stopped: is the stack empty?
 						{:else if kind === 'nocard'}No card arrived
 						{:else if kind === 'connected'}Connected again
 						{:else}Take the card out{/if}
 					</h2>
 					<p class="steps">
-						{#if checkDrawers.length}
+						{#if view.placeAsk}
+							A corner sensor of the machine read something during this pause: card {view.placeAsk.card} coming back out of its drawer, or only a hand. The machine cannot tell which, so it asks you.
+							{#if view.placeAsk.afterRun}Did you take a card off the PLATFORM, out of a DRAWER MOUTH or out of the PIPE since the run ended? Then it was card {view.placeAsk.card}.{:else}Did you take a card out of a DRAWER MOUTH or out of the PIPE (look in from above)?{/if} If not, press the first button: the card stays counted{view.placeAsk.drawer ? ` in drawer ${view.placeAsk.drawer}` : ''}.
+							If you did, {aside ? 'lay it ASIDE (not back on the stack)' : 'put it back on the stack'} and press the second button: its count is taken back.
+						{:else if checkDrawers.length && view.checkOpen !== null}
+							A card left the platform at an unusual time and is NOT counted yet. Look at the platform, into the drawer mouths, into the pipe (from above) and into drawer{checkDrawers.length > 1 ? 's' : ''} {checkDrawers.join(', ')}.
+							If you find it outside the drawers: take it out, {aside ? 'lay it ASIDE (not back on the stack)' : 'put it back on the stack'}, and press the first button.
+							If it lies in drawer {view.checkOpen}: press the second button. If it lies in a neighbour drawer: press that drawer's button.
+						{:else if checkDrawers.length}
 							A card left at an unusual time. Check that it lies in drawer {checkDrawers[0]}, then press Resume.
 						{:else}
-							{#if kind === 'nocard'}
+							{#if view.ask === 'unknown' && view.undoneDrawer !== null}
+								The machine had counted a card in drawer {view.undoneDrawer}, then a sensor read a card again after the drop, and it took that count back.
+								Look into the pipe and at the platform. If a card lies there: take it out, {aside ? 'lay it ASIDE (not back on the stack)' : 'put it back on the stack'}, and press the first button.
+								If nothing lies there, the card is in drawer {view.undoneDrawer}: press the second button; if the machine then asks, press "{BUTTON_COUNT}", otherwise the card is listed in red below with a button to count it.
+							{:else if view.ask === 'unknown'}
+								The machine lost sight of the card it was sending to its drawer. Look at the platform.
+								If the card lies there: take it off, {aside ? 'lay it ASIDE (not back on the stack)' : 'put it back on the stack'}, and press the first button.
+								If the platform is empty: press the second button. The card is then listed in red below, with the drawers to look into.
+							{:else if view.feederStopped}
+								The machine cannot tell an empty stack from a card that did not get under the gate{view.feederNoCard ? ' (its feeder said: no card reached its first sensor)' : ''}.
+								If the feeder is empty, the run is over: press the first button.
+								If cards are left: look at the stack and between the rollers and the platform, put right what you find, then press Resume.
+							{:else if kind === 'nocard'}
 								No card lies on the platform, so there is none to take out. Look at the stack and between the rollers and the platform (the machine's words are below), put right what you find, then press Resume.
 							{:else if kind === 'connected'}
 								A card on the platform stays where it is.
@@ -911,14 +1124,38 @@
 						{/if}
 					</p>
 					<p class="why">{ownerWords(view.message, aside)}</p>
-					{#if view.offerCounted || /did not leave|was leaving|is gone from the platform/.test(view.message)}
+					{#if view.placeAsk}
+						<!-- firmware review 5: a corner sensor read something in the pause (a card coming back, or a hand). Only the owner knows. -->
+						<p class="note">Card {view.placeAsk.card}{view.placeAsk.drawer ? ` is counted in drawer ${view.placeAsk.drawer}` : ''}. {view.placeAsk.afterRun ? 'The run had ended, so no other card was in work: a card you took out anywhere is this one.' : 'A card you took off the platform or out of the rollers is not meant: only one from a drawer mouth or the pipe.'}</p>
+						<button class="main big" onclick={() => place(false)}>{BUTTON_PLACE_NO}</button>
+						<button class="big" onclick={() => place(true)}>{BUTTON_PLACE_YES}</button>
+					{:else if view.ask === 'leaving'}
 						<!-- S2: the machine cannot say whether the card left. The owner says which it was; the page never guesses. -->
 						<button class="main big" onclick={() => act('tookoff')}>{BUTTON_TOOK}</button>
 						<button class="big" onclick={() => act('counted')}>{BUTTON_COUNT}</button>
+						{#if checkDrawers.length && view.checkOpen !== null}
+							<!-- firmware 51cef40: not counted before the pause; found in a neighbour drawer -->
+							{#each checkDrawers.map(Number).filter((d) => d !== view?.checkOpen) as d (d)}
+								<button class="big" onclick={() => countedIn(d)}>It lies in drawer {d}: count it there</button>
+							{/each}
+						{/if}
+					{:else if view.ask === 'unknown'}
+						<!-- Review 6, finding 1: no sensor sees the card that was sent. Only the owner knows whether it was still there. -->
+						<button class="main big" onclick={() => act('tookoff')}>{BUTTON_TOOK}</button>
+						<button class="big" onclick={() => act('resume')}>{BUTTON_NONE}</button>
+					{:else if checkDrawers.length && view.checked}
+						<!-- Review item 4: counted in one drawer, found in the neighbour. -->
+						<button class="main big" onclick={() => act('resume')}>It lies in drawer {view.checked.doneSlot}: resume</button>
+						{#each checkDrawers.map(Number).filter((d) => d !== view?.checked?.doneSlot) as d (d)}
+							<button class="big" onclick={() => foundIn(d)}>It lies in drawer {d}</button>
+						{/each}
+					{:else if view.feederStopped && !view.linkLost}
+						<button class="main big" onclick={feederEmpty}>The feeder is empty: finished</button>
+						<button class="big" onclick={() => act('resume')}>Cards are left: resume</button>
 					{:else}
 						<button class="main big" onclick={() => act('resume')}>Resume</button>
 					{/if}
-					<p><button onclick={forget}>Forget this run</button></p>
+					<p class="apart"><button class="danger" onclick={forget}>Forget this run</button></p>
 				{/if}
 			{:else if view.state === 'finished'}
 				<h2>Finished</h2>
@@ -934,7 +1171,7 @@
 					<div class="warn">
 						<p>
 							Reject drawer {sort.settings.rejectDrawer} holds {tiles.find((t) => t.drawer === sort.settings.rejectDrawer)?.count} card(s). In pass 1 the order of the cards does not matter yet, so this pile can go through pass 1 ONCE MORE now:
-							leave all other drawers as they are (do NOT gather yet, do NOT press "All drawers emptied"), put the reject pile into the feeder, press "I emptied drawer {sort.settings.rejectDrawer}" and then "Start again" (pass 1, answer "no" when asked whether all drawers are empty).
+							leave all other drawers as they are (do NOT gather yet, do NOT press "All drawers emptied"), put the reject pile into the feeder, press "I emptied drawer {sort.settings.rejectDrawer}" and then "More cards of pass 1" (answer "Cards still lie in the drawers" when asked).
 							What is rejected again stays out and is sorted in by hand at the end. After pass 1 this is no longer possible.
 						</p>
 						<button onclick={() => emptied(sort.settings.rejectDrawer)}>I emptied drawer {sort.settings.rejectDrawer} (reject pile is in the feeder)</button>
@@ -954,7 +1191,7 @@
 					>
 				{/if}
 				{#each blockers as b (b)}<p class="why">{b}</p>{/each}
-				<button class="main big" onclick={() => act('start')} disabled={blockers.length > 0}>Start again</button>
+				{@render startButtons('Start again')}
 			{:else if view.state === 'idle' && view.boardPaused}
 				<h2>The machine has a paused run</h2>
 				<p class="steps">It was started before this page was loaded; its earlier cards are not in this page's list. Go on only if the sort settings below are the ones it was started with.</p>
@@ -964,23 +1201,35 @@
 				<h2>Ready</h2>
 				{#if view.message}<p class="why">{ownerWords(view.message, aside)}</p>{/if}
 				{#each blockers as b (b)}<p class="why">{b}</p>{/each}
-				<button class="main big" onclick={() => act('start')} disabled={blockers.length > 0}>Start</button>
+				{@render startButtons('Start')}
 			{:else}
 				<div class="now">
-					<div class="drawer" class:reject={view.last?.kind === 'reject'}>{view.last?.sent || '–'}</div>
-					<div>
+					<div class="drawer" class:reject={view.last?.kind === 'reject'}>
+						<span class="label">drawer</span>
+						{view.last?.sent || '–'}
+					</div>
+					<div class="what">
 						<div class="name">{view.last ? (view.last.name ?? view.last.code ?? (view.last.kind === 'reject' ? 'not read' : '')) : 'first card…'}</div>
 						<div class="note">{view.last ? `card ${view.last.card} · ${view.last.reason}` : ''}</div>
 						<div class="note">{view.state === 'looking' ? 'looking…' : view.state === 'moving' ? 'dropping…' : 'feeding…'}</div>
 					</div>
 				</div>
-				<button class="main big" onclick={() => act('pause')}>Pause / take a drawer out</button>
-				<button class="big" onclick={() => act('stop')}>Stop</button>
+				<div class="tally" aria-label="This run so far">
+					<span><b>{view.summary.sorted + view.summary.rejected}</b>{count > 0 ? ` of ${count}` : ''} cards</span>
+					<span><b>{view.summary.rejected}</b> rejected</span>
+					<span><b>{view.doubts.length}</b> to look for</span>
+				</div>
+				<div class="actions">
+					<button class="main big" onclick={() => act('pause')}>Pause / take a drawer out</button>
+					<button class="big" onclick={() => act('stop')}>Stop</button>
+				</div>
 			{/if}
 		</section>
 	{/if}
 	{#if error}<p class="bad">{error}</p>{/if}
 	{#if view?.drift}<p class="bad">{view.drift}</p>{/if}
+	{#each view?.listWrong ?? [] as w (w)}<p class="bad">{w}</p>{/each}
+	{#if view?.doubts.length}<h2 class="redhead"><span aria-hidden="true">!</span> Look by hand: {view.doubts.length} card{view.doubts.length === 1 ? '' : 's'}</h2>{/if}
 	{#each view?.doubts ?? [] as d (d.entry)}
 		<div class="bad">
 			<p><strong>Look into drawer {d.drawer} by hand:</strong> "{d.name}" (card {d.card}) was sent there and the machine never confirmed it. Nobody knows whether it fell. It is in no drawer count until you say.</p>
@@ -992,12 +1241,32 @@
 	{/each}
 	{#each boardAhead as b (b.drawer)}
 		<div class="warn">
-			<p>Drawer {b.drawer}: the machine counts {b.board} cards since it was emptied, this page {b.page}. The machine stops filling a drawer at its own limit.</p>
+			<p>Drawer {b.drawer}: the machine counts {b.board} cards since it was emptied, this page {b.page}. {b.board < b.page ? 'The machine may have forgotten cards (it was switched off): the drawer could overflow.' : 'The machine stops filling a drawer at its own limit.'}</p>
 			<button onclick={() => emptied(b.drawer)}>Drawer {b.drawer} is empty now</button>
 			<button onclick={() => trustPage(b.drawer)}>{b.page} cards lie in it: tell the machine</button>
 		</div>
 	{/each}
 	{#if storeError}<p class="bad">{storeError}</p>{/if}
+	{#if storedSize > 1_500_000}
+		<p class="warn">The session log is large ({inventory.log.length} rows, {(storedSize / 1e6).toFixed(1)} million characters; a phone stores about 2.5 million on an iPhone and 5 million elsewhere). Save it as CSV and forget the session log before the next long run.</p>
+	{/if}
+	{#if view?.countsUnsure}
+		<div class="warn">
+			<p>The machine lost power before a run had ended: its drawer counts may be too LOW, a drawer could overflow, so it sorts nothing until you have told it what lies in {view.unsureDrawers.length && view.unsureDrawers.length < 10 ? `drawer ${view.unsureDrawers.join(', ')}` : 'the drawers'}. Either empty all drawers, or check the counts below against the drawers.</p>
+			<button disabled={!connected || unsureBusy} onclick={() => nameUnsure(true)}>I emptied all pockets</button>
+			<button disabled={!connected || unsureBusy} onclick={() => nameUnsure(false)}>These counts are right: tell the machine ({(view.unsureDrawers.length ? view.unsureDrawers : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).map((d) => `drawer ${d}: ${inventory.drawers[d].length}`).join(', ')})</button>
+			{#if view.unsureRefused}<p>Sorting starts again by itself after your answer.</p>{/if}
+		</div>
+	{/if}
+	{#if view?.servoCalWait}
+		<p class="warn">The machine's servo test (typed at its own console) waits: drawer {view.servoCalWait.drawer} holds {view.servoCalWait.cards} cards, its limit. Empty drawers 1 and 6 (5 and 10 too) and press "All drawers emptied": the test goes on by itself 3 seconds later. Nothing is wrong.</p>
+	{/if}
+	{#if view?.warning}
+		<p class="bad">The machine's far reading is switched off (far_chk 0): it does NOT notice a card that hangs in a slot mouth or lies in the pipe. Look into the pipe yourself after every pause. It is switched on again at the machine's own console (cable): set far_chk 1.</p>
+	{/if}
+	{#if view?.restartNote}
+		<p class="warn">The machine restarted during a single drop that was typed at its own console; that card is in no count of this page. The machine says: {view.restartNote}</p>
+	{/if}
 	{#if view?.lastOther && !going}<p class="note">The machine says: {ownerWords(view.lastOther, aside)}</p>{/if}
 	{#if going}<p class="warn">Never pull a drawer while the machine runs: there is no drawer sensor, the card would be lost. Press Pause first.</p>{/if}
 	{#if connected && simSeed === null && linkKind !== 'mock' && eyes === 'pretend'}<p class="bad">PRETEND CAMERA: the drawers are random, nothing is read.</p>{/if}
@@ -1008,17 +1277,8 @@
 		<video bind:this={video} playsinline muted></video>
 	</div>
 
-	<h2>Drawers</h2>
-	<div class="tiles">
-		{#each tiles as t (t.drawer)}
-			<button class="tile level{t.level}" class:open={open === t.drawer} class:reject={t.drawer === sort.settings.rejectDrawer} onclick={() => (open = open === t.drawer ? null : t.drawer)}>
-				<span class="n">{t.drawer}</span>
-				<span class="count">{t.count}{t.capacity ? ` / ${t.capacity}` : ''}</span>
-				<span class="bar"><span style:width="{t.capacity ? Math.min(100, (t.count / t.capacity) * 100) : 0}%"></span></span>
-				<span class="note">{t.drawer === sort.settings.rejectDrawer ? 'reject' : euro(t.value)}{t.level === 2 ? ' · FULL' : t.level === 1 ? ' · nearly full' : ''}</span>
-			</button>
-		{/each}
-	</div>
+	<h2>Drawers <span class="sub">seen from the phone's side, looking towards the feeder</span></h2>
+	<DrawerMap {tiles} reject={sort.settings.rejectDrawer} bind:open now={going ? (view?.last?.sent ?? 0) : 0} money={euro} />
 	<p class="note">
 		{inventory.drawers.flat().length} cards in the drawers, worth {euro(worth)} ({prices.source}).
 		{#if view}Sorted {view.summary.sorted}, rejected {view.summary.rejected}, pauses {view.pauses}, flagged {view.summary.flagged}, the machine counts {view.boardCount},{view.linesLost ? ` ${view.linesLost} lines lost on the way,` : ''} one look {view.summary.lookMs} ms.{/if}
@@ -1041,12 +1301,102 @@
 		<div class="row"><button onclick={() => open !== null && emptied(open)} disabled={!contents.length}>I have emptied drawer {open}</button></div>
 	{/if}
 
+	{#if connected && !going}
+		<h2>Settings</h2>
+		<div class="row">
+			<label>
+				Sort by
+				<select bind:value={mode} disabled={midRun}>
+					{#each MODES as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+				</select>
+			</label>
+			{#if mode === 'setnum' && orderPlan}
+				<label>
+					Set and number
+					<!-- The page keeps the pass number (review 6, finding 5): it is never picked from a list. -->
+					<select value={orderPass > 0 ? 'passes' : 'tables'} onchange={(e) => setPasses(e.currentTarget.value === 'passes')} disabled={midRun}>
+						<option value="tables">by the tables of the sort page</option>
+						<option value="passes">full order in {orderPlan.passes} passes{orderPass > 0 ? `: at pass ${orderPass}` : ''}</option>
+					</select>
+				</label>
+			{/if}
+			<label>Cards (0 = until stopped) <input type="number" min="0" bind:value={count} /></label>
+			<label>
+				A card that lies wrong
+				<select bind:value={onFault}>
+					<option value="stop">stops the machine</option>
+					<option value="reject">goes to the reject drawer</option>
+				</select>
+			</label>
+			<label><input type="checkbox" bind:checked={twice} /> Two reads must agree</label>
+			{#if eyes === 'camera'}
+				<label><input type="checkbox" bind:checked={nameCheck} /> Check the name on the card</label>
+				<label><input type="checkbox" bind:checked={strict} /> Strict: reject look-alike codes that are not certain</label>
+				{#if mode === 'setnum' && orderPass > 1}
+					<label><input type="checkbox" bind:checked={listWordOn} /> Pass 2+: take a card the reader is not sure of when it is the card the stack list expects (off: it goes to the reject drawer)</label>
+				{/if}
+			{/if}
+			{#if eyes === 'pretend' && simSeed === null}
+				<label>Pretend unread (%) <input type="number" min="0" max="100" bind:value={pretendUnread} /></label>
+			{/if}
+			<button onclick={disconnect}>Disconnect</button>
+		</div>
+		{#if eyes === 'camera' && setup && !setup.empty && linkKind === 'mock'}
+			<p class="warn">The empty platform was not taken in the dock reader: cards are read, but not checked for lying right. With the real machine the run does not start like this.</p>
+		{/if}
+		{#if reader}<p class="note">Text reader: {reader}.</p>{/if}
+		{#if mode === 'value'}<p class="note warn">Prices: {prices.source}.</p>{/if}
+		{#if mode === 'setnum' && orderPlan}
+			<p class="note">
+				Full order: {orderPlan.kinds.length} card kinds ({frozen ? (frozenFrom === 'list' ? 'whole list as it was at pass 1, fixed' : 'only those of the session log, fixed') : 'whole list of the chosen sets; pass 1 fixes it'}), {orderPlan.passes} passes.
+				{#if orderPass > 0}After this pass:{/if}
+			</p>
+			{#if orderPass > 0}
+				<ol class="note">
+					{#each gathering(orderPlan, orderPass, sort.settings.rejectDrawer).steps as step (step)}<li>{step}</li>{/each}
+					<li>Then press "All drawers emptied".</li>
+				</ol>
+			{/if}
+			<div class="row">
+				{#if frozen}
+					<button onclick={unfreeze} disabled={orderPass > 1 || numberLock !== ''}>Number the whole list again</button>
+				{:else}
+					<button onclick={freeze} disabled={orderPass > 1 || numberLock !== '' || !inventory.log.length}>Number only the cards of the session log (before pass 1)</button>
+				{/if}
+				<button onclick={emptiedAll}>All drawers emptied</button>
+			</div>
+			{#if numberLock}<p class="note">{numberLock}</p>{/if}
+		{/if}
+	{/if}
+
+	{#if view && connected && (view.boardSetup.length || tiles.some((t) => t.capacity))}
+		<details class="odd">
+			<summary>The machine's set-up (read only)</summary>
+			<ul class="note">
+				{#each view.boardSetup as l (l)}<li>{l}</li>{/each}
+				<li>It waits {(view.askToMs / 1000).toFixed(1)} s for the drawer of a card (ask_to_ms).</li>
+				<li>Full at: {tiles.map((t) => `${t.drawer}: ${t.capacity || 'no limit'}`).join(', ')}.</li>
+				<li>Everything else (fallback_ms, far_hi, trims, long_chk, left_chk) is shown and set only at the machine's own console, over the cable.</li>
+			</ul>
+			<p class="note">The machine's own limit per drawer{view.boardFullAt ? `: ${view.boardFullAt.slice(1).map((f, i) => `${i + 1}: ${f || 'no limit'}`).join(', ')}` : ' is not known yet'}. It pauses with "Drawer n is full" before it tilts a card for a full drawer. The small catchers of the table rig hold 6 (drawers 1 to 3 and 6 to 8) and 12 cards; with real drawers set a higher limit, or 0 for the machine's general limit.</p>
+			<div class="row">
+				<label>Drawer <input type="number" min="1" max="10" bind:value={limitDrawer} style="width: 4em" /></label>
+				<label>full at <input type="number" min="0" max="250" bind:value={limitCards} style="width: 5em" /> cards</label>
+				<button onclick={setLimit} disabled={!['idle', 'paused', 'finished'].includes(view.state) || view.linkLost}>Set this limit on the machine</button>
+			</div>
+			{#if !['idle', 'paused', 'finished'].includes(view.state)}<p class="note">Limits can be changed while the machine is paused or not sorting.</p>{/if}
+			{#if view.limitNote}<p class="note">{view.limitNote}</p>{/if}
+			<ul class="note" hidden>
+			</ul>
+		</details>
+	{/if}
 	<h2>Session log</h2>
 	<div class="row">
 		<button onclick={download} disabled={!inventory.log.length}>Save as CSV ({inventory.log.length} rows)</button>
 		<button onclick={copyCsv} disabled={!inventory.log.length}>{copied ? 'Copied' : 'Copy'}</button>
-		<button onclick={clearSession} disabled={!inventory.log.length}>Clear</button>
+		<button class="danger" onclick={clearSession} disabled={!inventory.log.length}>Clear</button>
 	</div>
+	<div class="wide">
 	<table>
 		<thead><tr><th>Time</th><th>Card</th><th class="num">Drawer</th><th class="num">Price</th><th class="num">Look</th></tr></thead>
 		<tbody>
@@ -1061,6 +1411,7 @@
 			{/each}
 		</tbody>
 	</table>
+	</div>
 
 	{#if view}
 		<details>
@@ -1074,119 +1425,240 @@
 	.row.centre {
 		justify-content: center;
 	}
-	.big {
-		font-size: 1.4rem;
-		padding: 0.9rem 1.6rem;
-		min-width: 9rem;
+	h2 .sub {
+		font-size: var(--text-s);
+		font-weight: 400;
+		color: var(--ink-2);
 	}
+	.big {
+		font-size: var(--text-l);
+		padding: var(--s3) var(--s5);
+		min-height: 3.5rem;
+	}
+	/* --- the part to read from a metre away ------------------------------------------------ */
 	.status {
-		margin: 0.8rem 0;
-		padding: 1rem;
-		border-radius: 0.6rem;
-		background: color-mix(in srgb, currentColor 7%, transparent);
+		margin: var(--s3) 0 var(--s4);
+		padding: var(--s4);
+		border-radius: var(--radius-l);
+		background: var(--surface);
+		box-shadow: var(--shadow);
 		text-align: center;
+		border-top: 0.5rem solid var(--accent);
+	}
+	.status.idle,
+	.status.finished {
+		border-top-color: var(--line);
 	}
 	.status h2 {
-		margin: 0 0 0.4rem;
-		font-size: 2rem;
+		margin: 0 0 var(--s2);
+		font-size: var(--text-2xl);
 		line-height: 1.15;
 	}
+	/* A pause cannot be overlooked: the whole panel is amber, with a striped band on top, in both themes. */
 	.status.alarm {
-		background: #ffd33d;
-		color: #2b1d00;
+		background: var(--pause);
+		color: var(--pause-ink);
+		border-top: 0;
+		border: 3px solid var(--pause-line);
+		background-image: repeating-linear-gradient(135deg, var(--pause-line) 0 0.75rem, transparent 0.75rem 1.5rem);
+		background-size: 100% 0.75rem;
+		background-repeat: no-repeat;
+		padding-top: calc(var(--s4) + 0.75rem);
+	}
+	.status.alarm :global(a) {
+		color: inherit;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--s2);
+		margin: 0 0 var(--s2);
+		padding: var(--s1) var(--s3);
+		border-radius: 2rem;
+		font-size: var(--text-s);
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		background: var(--surface-2);
+		color: var(--ink);
+	}
+	.chip .mark {
+		width: 0.8rem;
+		height: 0.8rem;
+		border-radius: 50%;
+		background: var(--ink-2);
+	}
+	/* Running: a triangle. Paused: two bars. Not connected: a ring. Finished: a square. */
+	.chip.run {
+		background: var(--accent-soft);
+	}
+	.chip.run .mark {
+		border-radius: 0;
+		width: 0;
+		height: 0;
+		background: none;
+		border-left: 0.8rem solid var(--accent);
+		border-top: 0.45rem solid transparent;
+		border-bottom: 0.45rem solid transparent;
+	}
+	.chip.pause,
+	.chip.lost {
+		background: var(--pause-ink);
+		color: var(--pause);
+	}
+	.chip.pause .mark {
+		border-radius: 0;
+		background: none;
+		border-left: 0.28rem solid var(--pause);
+		border-right: 0.28rem solid var(--pause);
+		width: 0.8rem;
+	}
+	.chip.lost .mark {
+		background: none;
+		border: 0.2rem solid var(--pause);
+	}
+	.chip.done .mark {
+		border-radius: 0.15rem;
+		background: var(--ok);
 	}
 	.status .steps {
-		font-size: 1.25rem;
-		margin: 0.3rem 0;
+		font-size: var(--text-l);
+		line-height: 1.4;
+		margin: var(--s2) 0;
 	}
+	.status ol.steps {
+		text-align: left;
+		font-size: var(--text-m);
+	}
+	/* The machine's own words, with its hint lines one per line. */
 	.status .why {
-		font-size: 0.9rem;
+		font-size: var(--text-s);
 		white-space: pre-line;
+		text-align: left;
+		margin: var(--s3) 0;
+		padding: var(--s2) var(--s3);
+		border-left: 3px solid currentColor;
+		opacity: 0.92;
+	}
+	/* Buttons of the status panel: full width, one under the other, the main one first and in thumb reach. */
+	.status > :global(button),
+	.status .actions > :global(button) {
+		display: block;
+		width: 100%;
+		margin: var(--s2) 0 0;
+	}
+	.status .actions {
+		position: sticky;
+		bottom: var(--s2);
+	}
+	.status .apart {
+		margin: var(--s5) 0 0;
+		padding-top: var(--s3);
+		border-top: 1px dashed currentColor;
+		text-align: right;
 	}
 	.now {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 1.2rem;
+		gap: var(--s4);
 		text-align: left;
-		margin-bottom: 0.8rem;
+		margin-bottom: var(--s3);
 	}
 	.now .drawer {
-		font-size: 6rem;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		font-size: var(--text-drawer);
 		font-weight: 800;
-		line-height: 1;
+		line-height: 0.95;
 		min-width: 1.3em;
-		text-align: center;
-		color: #1a7f37;
+		color: var(--accent);
 		font-variant-numeric: tabular-nums;
 	}
+	.now .drawer .label {
+		font-size: var(--text-s);
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-2);
+		line-height: 1.4;
+	}
 	.now .drawer.reject {
-		color: #b35900;
+		color: var(--warn-ink);
+	}
+	.now .what {
+		min-width: 0;
 	}
 	.now .name {
-		font-size: 1.5rem;
-		font-weight: 600;
+		font-size: var(--text-xl);
+		font-weight: 700;
+		line-height: 1.2;
+		overflow-wrap: anywhere;
+	}
+	.tally {
+		display: flex;
+		justify-content: center;
+		gap: var(--s4);
+		flex-wrap: wrap;
+		margin: 0 0 var(--s3);
+		font-size: var(--text-m);
+		color: var(--ink-2);
+	}
+	.tally b {
+		font-size: var(--text-l);
+		color: var(--ink);
+		font-variant-numeric: tabular-nums;
 	}
 	.stage.small {
 		max-width: 14rem;
 	}
-	.tiles {
-		display: grid;
-		grid-template-columns: repeat(5, 1fr);
-		gap: 0.4rem;
-	}
-	.tile {
+	/* "Look by hand": impossible to overlook. */
+	.redhead {
 		display: flex;
-		flex-direction: column;
-		align-items: stretch;
-		gap: 0.15rem;
-		padding: 0.4rem 0.3rem !important;
-		text-align: center;
-		min-width: 0;
+		align-items: center;
+		gap: var(--s2);
+		margin: var(--s4) 0 var(--s2);
+		padding: var(--s2) var(--s3);
+		border-radius: var(--radius-m);
+		background: var(--danger);
+		color: var(--danger-ink);
+		font-size: var(--text-l);
 	}
-	.tile .n {
-		font-size: 1.6rem;
-		font-weight: 800;
-		line-height: 1;
+	.redhead span {
+		display: grid;
+		place-items: center;
+		width: 1.8rem;
+		height: 1.8rem;
+		border-radius: 50%;
+		background: var(--danger-ink);
+		color: var(--danger);
+		font-weight: 900;
 	}
-	.tile .count {
-		font-variant-numeric: tabular-nums;
-		font-size: 0.95rem;
+	/* "Undo" for an emptied drawer: stays in sight while it counts. */
+	.undo {
+		position: sticky;
+		top: var(--s2);
+		z-index: 5;
+		display: flex;
+		gap: var(--s3);
+		align-items: center;
+		justify-content: space-between;
+		padding: var(--s2) var(--s3);
+		margin: var(--s2) 0;
+		border-radius: var(--radius-m);
+		border: 2px solid var(--pause-line);
+		background: var(--pause-soft);
+		color: var(--ink);
+		box-shadow: var(--shadow);
 	}
-	.tile .note {
-		font-size: 0.7rem;
+	details.odd {
+		margin-top: var(--s4);
+		text-align: left;
 	}
-	.tile .bar {
-		height: 0.35rem;
-		background: color-mix(in srgb, currentColor 15%, transparent);
-		border-radius: 1rem;
-		overflow: hidden;
-	}
-	.tile .bar span {
-		display: block;
-		height: 100%;
-		background: #1a7f37;
-	}
-	.tile.level1 {
-		border-color: #b35900 !important;
-		background: #fff3cd !important;
-		color: #3d2f00 !important;
-	}
-	.tile.level1 .bar span {
-		background: #b35900;
-	}
-	.tile.level2 {
-		border-color: #c62828 !important;
-		background: #ffd7d5 !important;
-		color: #4a0d0a !important;
-	}
-	.tile.level2 .bar span {
-		background: #c62828;
-	}
-	.tile.open {
-		outline: 3px solid #1f6feb;
-	}
-	.tile.reject .n {
-		opacity: 0.6;
+	details.odd summary {
+		min-height: var(--touch);
+		display: flex;
+		align-items: center;
+		cursor: pointer;
 	}
 </style>

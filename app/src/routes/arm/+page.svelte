@@ -315,13 +315,14 @@
 		padding: 0.8rem 1rem;
 		border-radius: 0.6rem;
 		margin: 0.6rem 0;
-		background: #ffd33d;
-		color: #2b1d00;
+		background: var(--pause);
+		color: var(--pause-ink);
 		font-size: 1.1rem;
 	}
 	.advice.stay {
-		background: #c8f0d0;
-		color: #0b3d17;
+		background: var(--ok-soft);
+		color: var(--ink);
+		border: 2px solid var(--ok);
 	}
 	.advice .arrow {
 		font-size: 1.8rem;

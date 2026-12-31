@@ -18,7 +18,9 @@ describe('lines from the machine', () => {
 		expect(parseLine('card done 12 slot 4 | 1795 ms | 7 of 500')).toEqual({ kind: 'done', card: 12, slot: 4, ms: 1795, byBoard: false, count: 7, run: null });
 		expect(parseLine('card done 12 slot 4 (rejected) | 1795 ms | 7 so far')).toMatchObject({ byBoard: true, count: 7 });
 		expect(parseLine('home needed: the servos have not been set level since power-on')).toMatchObject({ kind: 'home' });
-		expect(parseLine('Resuming at card 9, which still lies on the platform.')).toEqual({ kind: 'resuming', card: 9 });
+		expect(parseLine('Resuming at card 9, which still lies on the platform.')).toEqual({ kind: 'resuming', card: 9, still: true });
+		expect(parseLine('card long 7 | 5.2 mm longer over sensor 1 than usual (limit 4.0): two cards may have come as one')).toMatchObject({ kind: 'long', card: 7 });
+		expect(parseLine("'pair <code>' is for the phone, over Bluetooth. On USB nothing needs pairing.").kind).toBe('unpaired');
 		for (const refusal of ["Not started: the sorter hub is switched off (hub 0)", 'Not started (hub 1): a card lies on the platform. Take it off first.', 'Sensor 1 sees a card: it is stuck in the rollers.', 'A card is caught under the gate (it had not fully left) and is NOT counted.', 'A card lies on the platform. Take it off first: the servos will JUMP', 'A card is still on the tilted platform and the gate is open. Take it out', 'Slot 3: the angles are not set', 'Cannot sort: the corner sensors are not calibrated.', "'resume counted' is only for a pause", 'Nothing is paused.']) expect(parseLine(refusal)).toMatchObject({ kind: 'resumeRefused' });
 		expect(parseLine('LOCKED: not paired in time, connection ended')).toMatchObject({ kind: 'locked' });
 		expect(parseLine('to: card number missing. Send')).toMatchObject({ kind: 'refused' });
@@ -28,7 +30,7 @@ describe('lines from the machine', () => {
 		expect(parseLine('PAUSED during the drop into slot 4: x')).toMatchObject({ kind: 'paused', card: null });
 		expect(parseLine('CHECK drawer 3 and its neighbours 2 and 4: card 17 left the platform after 410 ms, usual is 150 to 260 ms')).toMatchObject({ kind: 'check', card: 17, drawer: 3 });
 		expect(parseLine('Run finished: 20 sorted, 1 rejected, 0 flagged, 2 pauses.')).toMatchObject({ kind: 'finished' });
-		expect(parseLine('Resuming at card 5.')).toEqual({ kind: 'resuming', card: 5 });
+		expect(parseLine('Resuming at card 5.')).toEqual({ kind: 'resuming', card: 5, still: false });
 		expect(parseLine('No card is waiting for a slot.')).toMatchObject({ kind: 'refused' });
 		expect(parseLine('pair: wrong code (6 digits, printed')).toMatchObject({ kind: 'locked' });
 		expect(parseLine('PAUSED at card 9 (7 sorted, 1 rejected so far): Stopped.')).toMatchObject({ kind: 'paused', card: 9, count: 8 });
@@ -82,7 +84,7 @@ describe('pretend machine', () => {
 
 	async function machine(options: ConstructorParameters<typeof MockMachine>[0] = {}) {
 		// Like typing on USB (`to` without a card number) unless the test pairs as a phone does.
-		const m = new MockMachine({ runIds: false,  feedMs: 100, cycleMs: 200, askToMs: 1000, stack: 5, usb: !options.pairCode, ...options });
+		const m = new MockMachine({ runIds: false, proto: null, feedMs: 100, cycleMs: 200, askToMs: 1000, stack: 5, usb: !options.pairCode, ...options });
 		const lines: string[] = [];
 		m.onLine = (l) => lines.push(l);
 		await m.open();
@@ -154,11 +156,11 @@ describe('pretend machine', () => {
 		await go(101);
 		await m.send('to 2');
 		await go(201);
-		expect(lines.at(-1)).toMatch(/^PAUSED at card 1 .*did not leave the platform at the first tilt .*into drawer 2 by hand and 'resume counted', or back on the stack and 'resume'\./);
+		expect(lines.at(-1)).toMatch(/^PAUSED at card 1 .*did not leave the platform at the first tilt \(no retry\)\. Take it out from the top \(or out of the slot mouth or the pipe\), back on the stack, then 'resume'\./);
 		// The card still hangs on the tilted platform: resume is refused until it is taken out.
 		await m.send('resume');
 		await go(1);
-		expect(lines.at(-1)).toMatch(/^A card is still on the tilted platform/);
+		expect(lines.at(-1)).toMatch(/^A card is still read at the tilted platform and the gate is open/);
 		expect(m.paused).toBe(true);
 		m.takeCardOff();
 		m.options.faults = { ...m.options.faults, stuck: 0, stillSeen: 1 };
@@ -175,7 +177,7 @@ describe('pretend machine', () => {
 		// The board never moves a card by itself: forgotten on the platform, it pauses again.
 		await m.send('resume');
 		await go(1);
-		expect(lines.at(-2)).toMatch(/A card lies on the platform, so no new card is fed/);
+		expect(lines.at(-2)).toMatch(/A card is read at the platform \(on it, in a slot mouth or in the pipe: look in from above\), so no new card is fed/);
 		m.takeCardOff();
 		await m.send('resume');
 		await go(101);
@@ -204,7 +206,7 @@ describe('pretend machine', () => {
 		]);
 	});
 
-	it('rule R2: an odd leaving time prints CHECK, counts the card, and pauses', async () => {
+	it('rule R2: an odd leaving time prints CHECK and pauses; the card is NOT counted before the pause (firmware 51cef40)', async () => {
 		const { m, lines } = await machine({ faults: { odd: 1 } });
 		await m.send('sort ask 2');
 		await go(101);
@@ -212,13 +214,35 @@ describe('pretend machine', () => {
 		await go(201);
 		expect(lines.slice(2)).toEqual([
 			'CHECK drawer 3 and its neighbours 2 and 4: card 1 left the platform after 410 ms, usual is 150 to 260 ms',
-			'card done 1 slot 3 | 200 ms | 1 of 2',
-			expect.stringMatching(/^PAUSED at card 1 \(1 sorted, 0 rejected so far\): The card left at an unusual time/)
+			expect.stringMatching(/^PAUSED at card 1 \(0 sorted, 0 rejected so far\): The card left at an unusual time \(line above\) and is NOT counted yet/),
+			"  Platform and gate stay as they are. A card found outside the drawers: back on the stack, then 'resume'. None found (it is in drawer 3): 'resume counted'."
 		]);
+		expect(m.counted).toBe(0);
 		m.options.faults = { ...m.options.faults, odd: 0 };
+		// a plain 'resume' asks once where the card is; 'resume counted' counts it
 		await m.send('resume');
+		await go(1);
+		expect(lines.at(-1)).toMatch(/^PAUSED at card 1 \(0 sorted, 0 rejected so far\): The card is gone from the platform\. If it is in drawer 3 now/);
+		await m.send('resume counted');
 		await go(101);
-		expect(lines.slice(5)).toEqual(['Resuming at card 2.', 'card ready 2']);
+		expect(lines.slice(-4)).toEqual(['Card 1 is taken as lying in slot 3.', 'card done 1 slot 3 | 200 ms | 1 of 2', 'Resuming at card 2.', 'card ready 2']);
+		expect(m.counted).toBe(1);
+	});
+
+	it('firmware 51cef40: `slot n` with far_chk 0 is refused (far_off_ok 0) or warns first (far_off_ok 1)', async () => {
+		const a = await machine({ farOff: 'refuse' });
+		a.m.platform = 77;
+		await a.m.send('slot 3');
+		await go(300);
+		expect(a.lines.at(-1)).toMatch(/^Not dropped: far_chk is 0\. .* Nothing moved\.$/);
+		expect(a.m.platform).toBe(77);
+		expect(a.m.drawers[3]).toEqual([]);
+		const b = await machine({ farOff: 'ok' });
+		b.m.platform = 78;
+		await b.m.send('slot 3');
+		await go(300);
+		expect(b.lines.some((l) => /^WARNING: far_chk 0 \(far_off_ok 1\): a card hanging in the slot mouth is NOT noticed and the gate closes on it\./.test(l))).toBe(true);
+		expect(b.m.drawers[3]).toEqual([78]);
 	});
 
 	it('pairing code: nothing but pair and stop before it, three wrong codes end the connection', async () => {
@@ -417,7 +441,7 @@ describe('pretend machine', () => {
 		await m.send('stop');
 		await go(1);
 		expect(lines.slice(-2)).toEqual([
-			"  A card was on its way: take it off the platform or out of the rollers and put it back on the stack before 'resume'.",
+			"  A card was on its way: take it off the platform or out of the rollers (look into the pipe too) and put it back on the stack before 'resume'.",
 			"  'resume' goes on; a new 'sort' starts afresh."
 		]);
 		await m.send('resume');
@@ -440,26 +464,22 @@ describe('pretend machine', () => {
 		const b = await machine({ faults: { movedAsk: 1 } });
 		await b.m.send('sort ask 1');
 		await go(110);
-		expect(b.lines.at(-1)).toMatch(/^PAUSED at card 1 .*moved on the platform before the gate opened/);
+		expect(b.lines.at(-1)).toMatch(/^PAUSED at card 1 .*The card moved before the gate opened \(left corner sensor went empty\)\. Gate NOT opened, platform level\./);
 		await b.m.send('to 4');
 		await go(1);
 		expect(b.lines.at(-1)).toBe('No card is waiting for a slot.');
 	});
 
-	it('a counted card that slid back is un-counted at resume', async () => {
-		const { m, lines } = await machine({ faults: { odd: 1, slidBack: 1 }, hasCount: true });
+	it('probation (firmware 51cef40): the card counted last is read again before the next feed: un-counted, paused at that card', async () => {
+		const { m, lines } = await machine({ faults: { fallLate: 1 }, hasCount: true });
 		await m.send('sort ask 2');
 		await go(101);
 		await m.send('to 3');
 		await go(201);
-		expect(m.drawers[3]).toEqual([1]);
-		expect(m.counted).toBe(1);
-		await m.send('resume');
-		await go(1);
 		expect(lines.slice(-3)).toEqual([
-			'Resuming at card 2.',
+			'card done 1 slot 3 | 200 ms | 1 of 2',
 			'card undone 1 slot 3 | 0 of 2',
-			expect.stringMatching(/^PAUSED at card 2 \(0 sorted, 0 rejected so far\): The card counted before the pause is back on the platform: it is NOT counted any more/)
+			"PAUSED at card 1 (0 sorted, 0 rejected so far): Card 1 is read at the platform again: it is NOT counted any more. Take it out (platform, slot mouth, or pipe: look in from above), back on the stack, then 'resume'."
 		]);
 		expect(m.drawers[3]).toEqual([]);
 		expect(m.platform).toBe(1);
@@ -467,7 +487,7 @@ describe('pretend machine', () => {
 		await m.send('status');
 		await m.send('count');
 		await go(1);
-		expect(lines.slice(-4)).toEqual(['sorter: paused, card number 2, 0 of 2 done, 0 sorted, 0 rejected, 0 flagged, 2 pauses', 'drawers: 0 0 0 0 0 0 0 0 0 0 | full at 98 98 98 98 48 98 98 98 98 48', 'cards per slot since power-on: 0 0 0 0 0 | 0 0 0 0 0', 'count: 0 done, last card 0 slot 0, slots 0 0 0 0 0 0 0 0 0 0']);
+		expect(lines.slice(-4)).toEqual(['sorter: paused, card number 1, 0 of 2 done, 0 sorted, 0 rejected, 0 flagged, 1 pause', 'drawers: 0 0 0 0 0 0 0 0 0 0 | full at 98 98 98 98 98 98 98 98 98 98', 'cards per slot since power-on: 0 0 0 0 0 | 0 0 0 0 0', 'count: 0 done, last card 0 slot 0, slots 0 0 0 0 0 0 0 0 0 0']);
 	});
 
 	it('protocol lines overtake ordinary ones; lost ordinary lines are reported', async () => {
@@ -537,7 +557,7 @@ describe('pretend machine', () => {
 		await go(1);
 		expect(lines.slice(-3)).toEqual(['PAUSED at card 1 (0 sorted, 0 rejected so far): Stopped.', '  Card 1 had just left for slot 3: it is counted in a moment if it stays away (a line follows).', "  'resume' goes on; a new 'sort' starts afresh."]);
 		await go(80);
-		expect(lines.slice(-2)).toEqual(['Card 1 had left for slot 3 before the stop: it is counted. If it still hangs at the gate, push it down into slot 3.', 'card done 1 slot 3 | 200 ms | 1 of 3']);
+		expect(lines.slice(-2)).toEqual(['Card 1 had left for slot 3 before the stop: it is counted. If it still hangs in the mouth of slot 3, push it down into slot 3.', 'card done 1 slot 3 | 200 ms | 1 of 3']);
 		expect(m.drawers[3]).toEqual([1]);
 		await m.send('resume');
 		await go(1);
@@ -560,7 +580,7 @@ describe('pretend machine', () => {
 		expect(lines.at(-2)).toMatch(/^  Card 1 was leaving for slot 3 when the run stopped\. If it has fallen into slot 3: 'resume counted'/);
 		await m.send('resume');
 		await go(1);
-		expect(lines.at(-1)).toMatch(/^A card is still on the tilted platform/);
+		expect(lines.at(-1)).toMatch(/^A card is still read at the tilted platform and the gate is open/);
 		m.fellIn();
 		await m.send('resume counted');
 		await go(1);

@@ -225,6 +225,9 @@ export function buildSim(options: Partial<SimOptions> & Pick<SimOptions, 'cards'
 		if (o.pairCode !== null) await run.pair(o.pairCode);
 		// Mostly the person does what the screen says and takes the card off; sometimes not.
 		if (machine.paused && rnd() < 0.7) machine.takeCardOff();
+		// Firmware 51cef40: a card that left at an unusual time is not counted before its pause. The person looks, finds
+		// it in its drawer and says so ("count it"); the same when the machine asks whether a card is gone.
+		if (run.ask === 'leaving' && machine.platform === null && machine.dropped.at(-1)?.card === machine.cardNumber) return void (await run.resume(true));
 		await run.resume();
 	};
 	const stackEmpty = () => machine.stack.length === 0 && machine.platform === null;

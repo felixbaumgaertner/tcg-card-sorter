@@ -1,0 +1,439 @@
+REVIEW 6 of app/ (the phone page), 2026-12-24, written before reading REVIEW.txt (rounds 1 to 5).
+Question asked: can this page run a 3,000-card collection unattended under the owner's rules
+(never a card in a wrong drawer, never a card silently missing from all lists, stop or reject on doubt)?
+
+Answer: not yet. Findings 1 to 3 break "never silently missing from all lists", 4 weakens "never a
+wrong drawer" in pass 2+, 5 to 7 give a wrong order or an overfilled drawer when the owner does the
+natural wrong thing. None of them was found by the storms, because the pretend machine does not
+speak the lines in question or the fault is in the page file, which no unit test runs.
+
+Line numbers are those of the WORKING TREE at 22:25 UTC. session.ts, link.ts, mock.ts,
+review3.test.ts and routes/run/+page.svelte were being changed by someone else while this review
+ran (a `proto <n>` line, the Wi-Fi link in the run page). Against HEAD (78df740) session.ts is
+about 16 lines further down from line 440 on and +page.svelte about 15 to 24 lines.
+
+"Reproduced" = a test in src/lib/run/review6.test.ts states the safe behaviour and is marked
+`it.fails`; each was checked to fail on its last assertion and on nothing before. "Reasoned" = read
+from the code and the firmware sources, not run.
+
+Severity words: WRONG DRAWER / LOST CARD / WRONG ORDER / STALL / MINOR.
+
+
+=====================================================================================
+1. A card that fell early during the tilt is in no list            LOST CARD (and maybe a wrong drawer)
+   REPRODUCED (review6.test.ts, first test)
+=====================================================================================
+Where: src/lib/run/session.ts:529 (resume: the red list only for /did not leave|was leaving|is gone
+from the platform/ or a hint that names 'resume counted'), :1073-1124 (case 'paused'),
+src/routes/run/+page.svelte:947 (same pattern picks the buttons).
+Firmware: firmware/src/sort_logic.cpp:918-934 (case UNTILT) and :813-824.
+
+Sequence (every line is the firmware's own wording):
+  page    to 4 1
+  board   PAUSED at card 1 (...): The card moved before the gate opened (both corner sensor went
+          empty). Gate NOT opened, platform level. Take the card off, put it back on the stack,
+          then 'resume'. | run 4711
+  board     No corner sensor sees the card now. It may have FALLEN during the tilt, into slot 4 or
+          a flatter one on that side: look there. If this repeats, ... lower tilt_dps.
+  page    headline "Take the card out", one button "Resume". (No card lies there.)
+  owner   Resume
+  board   PAUSED ...: A card was on its way when the run stopped, and no sensor sees one now. Make
+          sure the platform and the gap behind the rollers are empty, then 'resume' again.
+  owner   Resume. The run goes on.
+The card lies in drawer 4 "or a flatter one" (so possibly a wrong drawer). The board did not count
+it and says so. The page: entry `refused`, not booked, NOT on the red list, no word after the
+second Resume. It is in no drawer list and not on the "look by hand" list.
+The hint is the only place that says where to look; it is an ordinary line (may be thrown away
+first when Bluetooth is slow) and it disappears from the screen with the next ordinary line.
+This is the firmware's own "servo250" case (a platform servo slower than tilt_dps), i.e. a
+systematic fault that repeats on every steep slot, not a one-off.
+Same hole, second door: a stop while the board levels after "moved before the gate opened"
+(sort_logic.cpp:232, :816-821): "The card that moved before the gate opened is not seen. It may
+have FALLEN ... Then 'resume' again." Again no red entry.
+
+Root cause, and it is the general weakness of the booking path: the page decides "this sent card
+may lie in a drawer" by matching three phrases. Every PAUSED reason it does not know is treated as
+"the card is on the platform or back on the stack". It should be the other way round: a card that
+was SENT and is neither `card done` nor `card undone` goes on the red list at Resume unless the
+PAUSED reason is one of a known list of "it still lies on the platform" reasons, or the board
+announces it again (`card ready` with corners covered). The firmware could make this exact with one
+word in the PAUSED line (e.g. "... | card 7 on-platform / gone / unknown | run 4711").
+
+
+=====================================================================================
+2. One late `sorter:` line makes the page follow the run before: nothing is booked   LOST CARD (lists) / STALL
+   REPRODUCED (review6.test.ts, second test)
+=====================================================================================
+Where: src/lib/run/session.ts:783-793 (sameRun: "the first numbered line after the board confirmed
+the start names this run"), :975-1011 (case 'status'), :456-479 (start sends `status`, then `sort ask`).
+Firmware: sort_logic.cpp:1023 prints `sorter: idle, run <id of the run BEFORE>`; ble_logic.h:59:
+`card ready` is a priority line, `sorter:` and `Sorting ...` are ordinary ones and may arrive later.
+
+Sequence:
+  page    status, sort ask
+  board   sorter: idle, run 1111 (ordinary, waits in the 12 kB buffer) / Sorting ... | run 2222 /
+          card ready 1 (priority, sent first)
+  page    card ready 1 -> `confirmed`. Then `sorter: idle, run 1111` -> runId = 1111.
+          `Sorting ... | run 2222` does not correct it (session.ts:929, only when runId is null).
+  board   card done 1 slot 4 | ... | run 2222
+  page    "# card done 1 of run 2222: not this page's run, not booked".
+From here every `card done`, `card undone`, `count:` and PAUSED line of the real run is thrown
+away. The page keeps answering `card ready` (those carry no run number), so the machine sorts the
+whole stack while the page books nothing; a pause of the board is not shown (PAUSED of "another
+run"); the entries are closed one by one as "never confirmed".
+Needs the board's ordinary lines to be more than one feed time late once, at a start. Rare, but
+the damage is a whole run and the owner sees a running page.
+Fix: take the run number only from `Sorting ... | run` or from a `card done` / PAUSED line, never
+from `sorter:`; and let a `Sorting ... | run <id>` line always set it in a run this page started.
+
+
+=====================================================================================
+3. A second tab of /run overwrites the session log with its old copy   LOST CARD (from all lists)
+   REASONED
+=====================================================================================
+Where: src/routes/run/+page.svelte:221-239 (writeInventory, and `pagehide` / `visibilitychange`
+write WITHOUT any change), :201-215 (loadInventory at page load). No `storage` listener, no lock
+(nothing in src/ uses BroadcastChannel or navigator.locks).
+
+Sequence: tab B was opened on /run earlier (or the phone restored it). Tab A sorts 400 cards and
+stands finished. B is closed or merely goes to the background: its `pagehide`/hidden handler writes
+B's inventory (as it was when B loaded) over `inventory-v1`. A's memory is still right, but A
+writes nothing more because nothing changes. Android discards A in the background, or the owner
+reloads: 400 cards are in the drawers and in no list, every drawer count is 400 short (the page's
+"drawer full" guard then also starts from 0; only the board's limit remains). Nothing is said.
+The same last-writer-wins holds for `order-book-v1`, `order-setup-v1`, `run-open-v1`.
+Fix: write only when this tab changed something, AND hold one lock per origin for /run
+(navigator.locks.request('run', {ifAvailable: true}): the second tab shows "the run page is open
+in another tab" and offers nothing else).
+
+3b. STALL, REASONED, not verified on a phone: Chrome lets two tabs connect to the same Bluetooth
+device over one radio link, so the board sees one paired phone. Tab B's run object is not `mine`:
+for every `card ready` it sends `stop` (session.ts:1263-1273, "this page did not ask for it").
+Tab A is paused with "Stopped" again and again and cannot know why.
+
+
+=====================================================================================
+4. The expected-stack witness can take a wrong card                 WRONG DRAWER (pass 2+)
+   Parts REPRODUCED at unit level (review6.test.ts, tests 3 to 5); the full chain is REASONED
+=====================================================================================
+The five conditions, one by one.
+
+(1) "the last 4 cards were read with certainty and were exactly the expected ones" is not what the
+    code does. src/lib/run/sequence.ts:64 (trusted) and :125-131 (take): `run` is not reset by a
+    card taken on the list's word. After the first 4 matches the pattern
+    sure, taken, taken, sure, taken, taken, ... goes on for ever: two of every three cards may be
+    taken on the list's word with ONE sure read between them. The existing test asserts exactly
+    this (sequence.test.ts:31-34), so README and code disagree. REPRODUCED.
+
+(2)+(3) "the evidence fits the expected card and rules out every card expected within 3 places"
+    only looks at the six neighbours in the LIST. It says nothing about a card the list does not
+    have at this place. src/lib/reader/expect.ts:88-96.
+    - Code: a card whose code differs from the expected one in one digit that was read below 0.9
+      fits (5 of 6 characters sure). REPRODUCED: OGN 001 expected, its look-alike on the platform.
+      With Strict on and a full reading the reader's own word (`weak`) stands against it; it does
+      not when the two looks disagreed or the line fell below the limits (then there is no `weak`,
+      and +page.svelte:452 hands ALL lines of ALL looks to the witness, each judged alone).
+    - Name: the name alone is enough (expect.ts:88). 329 printings carry exactly the name of a
+      printing in ANOTHER set with the same number ("OGN 001/298" / "OPP 001/298", "JDG 059/221" /
+      "SFD 059/221"); they are neither twins (cards.ts twinKey includes the set) nor look-alikes
+      (digits only). And a short line confirms every name that has a word beginning so: "Jinx"
+      confirms 9 families, "Ahri" 10. REPRODUCED for the reprint case. Rule (5) does not cover these.
+    How such a card gets to that place while the list is in step (each is a real event):
+    a. A red-list card the owner settled with "It lies in drawer N: count it": +page.svelte:695-705
+       adds the log row but never calls pile(), so the order book lacks a card that lies in the pile.
+    b. Two cards exactly on top of each other in the pass before (guard 10, accepted): one booked,
+       both in the pile; they separate in this pass.
+    c. A card put into a drawer by hand, or one that fell early (finding 1) and was left there.
+    d. A page crash within 2 s after a booking: after the reload the row is added again
+       (+page.svelte:271-279, `stored` row not found) and pile() runs a second time for a card that
+       is already in the saved order book: the list has a card the stack has not (one place off).
+    In a. to c. the extra card T lies where the list expects E. If T is unsure and its evidence
+    fits E (look-alike digit, same name), T goes to E's drawer and is logged as E. Then the real E
+    arrives, is read surely, and sequence.ts:95 files it as "the card before, announced again" -
+    WITHOUT a pause having happened. That silent "again" is the one sign of the mistake and it is
+    thrown away. Suggest: "again" without a pause since the last card counts as a miss and
+    withdraws the word; an extra card is then at least noticed.
+
+(4) "at most 2 in a row": holds.
+
+(5) Twins: `twinCards(want)[0]` (expect.ts:70) refuses every expected card that has a twin in the
+    card list, whether or not the stack holds the twin. Holds. It is keyed on the EXPECTED card
+    only, which is right. Not covered: same name in another set (above).
+
+Restacked piles. Two whole piles swapped, a pile left out, a pile turned over: three sure misses,
+pause. Holds (but the first two of those cards are already in drawers by then, by their own
+reading: right drawer, order already lost; the text says so). NOT noticed: any disorder inside
+3 places, because sequence.ts:101-110 skips up to 3 and :95 forgives one step back. Example: a
+drawer emptied in mid-pass, parts joined the wrong way, earlier part [A A], later part [B B B]:
+real B B B A A against list A A B B B gives match(skip 2), match, match, miss, miss: two
+strikes, no alarm, wrong order. In the late passes, where a pile is runs of equal cards, most
+small mistakes look like this.
+
+The pass before booked a wrong identity. Repeated, as the README says. But note what "repeated"
+does to Strict: if pass 1 took Y for X with full certainty and in pass 2 the reader is less sure
+(Strict would now send it to the reject drawer, the one chance to catch it), the list says X and
+the card is taken as X again (`own` branch, expect.ts:86-92). The witness is not independent of
+the reader; it is the reader's earlier answer.
+
+What I could NOT construct: a wrong word without an out-of-book card or an earlier misread. With a
+clean book the neighbour rule does hold against a shift by 1 to 3.
+
+
+=====================================================================================
+5. The pass is chosen by hand and nothing checks it                  WRONG ORDER
+   REASONED (page file; no unit test can reach it)
+=====================================================================================
+Where: src/routes/run/+page.svelte:825 (the select), :990 ("Start again"), :60-67 (expectedNow),
+src/lib/sort/passes.ts:86.
+The finished screen of pass N ends with step 5 "Put the stack into the feeder as it is and start
+pass N+1", and directly under it the one big button is "Start again", which starts pass N again.
+The pass only changes in a drop-down higher up. `orderPass` is never advanced by the page.
+a. Owner gathers, presses "All drawers emptied", presses "Start again": pass N runs twice.
+   Without "piles are turned over" the order survives (the sort is stable). WITH it, one extra
+   turn-over is in the piles and the gathering order of every later pass is the wrong way round:
+   wrong order at the end, nothing said. In both cases pile() appends the second run to
+   orderBook.passes[N] (a begun pass only switches the check off, :65), so in pass N+1 the list
+   holds every drawer's pile twice: after the first pile three misses, and the page stops with
+   "THE STACK IS NOT IN THE ORDER THE PAGE BUILT ... start again with pass 1" over a stack that is
+   in perfect order.
+b. Owner picks pass N+2 (lost count at card 2,400): expectedNow() finds no book for N+1 and returns
+   "no check"; the run starts; the order is wrong; nothing is said.
+The page has what it needs to refuse both: orderBook.passes[N-1] must exist and hold about as many
+cards as went through, passes[N] must be empty or the owner must say "the rest of the same pass".
+Suggest: the finished screen offers "Start pass N+1" (sets the pass itself) and "More cards of
+pass N"; the drop-down only behind a confirm.
+
+5b. STALL with wrong advice, REASONED. +page.svelte:729: pass 1 started while every drawer count
+is 0 begins a NEW order run and throws the order book away. 3,000 cards are 6+ feeder loads of
+pass 1; an owner who empties all drawers between two loads (or answers OK to "Are ALL drawers
+empty now?") wipes the book of the loads before. Pass 2 then expects only the last load's piles,
+misses three times within the first cards and tells the owner to start again with pass 1.
+A new order run should need its own button, not an empty count.
+
+5c. MINOR. +page.svelte:83-89 freeze() ("Number only the cards of the session log") takes `id`
+only and ignores `oneOf`. A twin logged as "one of 039 / 039a" under the id 039 leaves 039a out of
+the numbering; every real 039a is then "not part of the order" in every pass (reject pile, by hand).
+
+
+=====================================================================================
+6. One tap sets drawer counts to 0 on the page AND on the board      WRONG DRAWER (overflow)
+   REASONED
+=====================================================================================
+Where: +page.svelte:724 (confirm at Start), :327-338 (emptied, emptiedAll), :912 (one small button
+per drawer on the pause screen).
+- "Are ALL drawers empty now?" is a browser confirm: OK = "yes, set all counts to 0, here and on
+  the machine". The reject-pile-once-more instruction (:970) tells the owner to answer "no" to a
+  box that has no "no", only Cancel. A tired OK with cards in the drawers removes BOTH guards (the
+  page's 40 / 80 and the board's 48 / 98): drawers 5 and 10 then take up to 48 cards on top of
+  what lies in them. A card that bounces off a full drawer lands anywhere.
+- "I emptied drawer N" acts at once, has no undo, and sits in a row of up to ten equal buttons.
+  One wrong tap does the same for one drawer.
+Suggest: both as page dialogs with two named buttons ("All drawers are empty" / "Cards still lie
+in them"), and an "undo" for the last emptied drawer while the run stands.
+
+
+=====================================================================================
+7. The board's hints under a PAUSED line are mostly invisible        MINOR (helps cause 1)
+   REASONED
+=====================================================================================
+Where: session.ts:1223-1229 (`lastOther` keeps ONE line), +page.svelte:1034.
+After a stop the firmware prints up to three hint lines and always ends with
+"  'resume' goes on; a new 'sort' starts afresh." (sort_logic.cpp:236-250). The page shows only
+that last one. "Card 7 was leaving for slot 4 ...", "Card 7 had just left ...", "A card was on its
+way: take it off the platform or out of the rollers ..." are only in the raw log. The two buttons
+still appear (offerCounted), but the sentence that says what they mean does not.
+Suggest: collect the lines that begin with two spaces after a PAUSED line into the message.
+
+
+=====================================================================================
+8. Booking path, state by state: what holds and what is left
+=====================================================================================
+Read against the firmware's line order (priority lines overtake ordinary ones, among themselves in
+order). Holds, as far as I could follow it: doubled and late `card ready` / `card done` / PAUSED;
+`count:` naming one card only; nothing booked before the start is confirmed or below the floor
+card; `card done | run <old>` in front of the new `Sorting` line; RESTARTED repeated; a `to` that
+crosses a PAUSED line (the card number makes it harmless on the board, and the late `card done`
+is booked).
+Left:
+a. Finding 1 (unknown pause reasons default to "not fallen") and finding 2 (run number).
+b. Reload. `run-open-v1` is written synchronously at every change: good enough. `inventory-v1` at
+   most every 2 s; the two cards booked last are in `run-open-v1`, so a crash loses nothing unless
+   three cards were booked inside 2 s. But those two rows are then piled twice (4d).
+   `adopt()` after a reload keeps `run.settings` at the defaults (+page.svelte:570; they are only
+   set in act('start'), :719): onFault is 'stop' whatever was chosen, orderPass is undefined (no
+   "do NOT put the card back on the stack" under the pause text, no count of laid-aside cards),
+   count is 0 (runGone's "the run ended while the connection was down" judges by `done > 0`).
+   Safe direction, but not what the owner set. MINOR.
+c. localStorage full. Inventory and run-open say so on the screen. saveSort, saveOrder and the
+   pair code (src/lib/store.ts:33, :136; +page.svelte sendCode) throw: saveSort inside an $effect,
+   saveOrder inside act('start') where the owner then reads "QuotaExceededError" and no run
+   starts. saveOrderBook swallows the error: the next pass silently runs without the list (fine)
+   or, worse, with a book that stopped growing in mid-pass: the list is then shorter than the
+   stack and simply ends (no alarm, no harm). STALL at worst.
+   Size: a row is about 160 characters; 3,000 cards in 4 passes are 12,000 rows, about 2 million
+   characters, rewritten whole every 2 s. Chrome's limit is about 5 million characters; Safari's
+   about half of that. On an iPhone the log of one full order comes close to the limit. MINOR now,
+   STALL later; the log belongs in IndexedDB, appended row by row.
+d. localStorage cleared (Safari after 7 days, or by hand) between passes: numbering, order book,
+   pass number, drawer book and pairing code are gone together; pass 2+ is refused ("none is
+   stored. Start again with pass 1"). Correct, and costly: the numbering (`frozen`) and `fixed`
+   should also be in the CSV / an export the owner can load again.
+e. The phone sleeps: the board pauses at 10 s or at the lost link; timers and looks use the wall
+   clock (`late`, `wanted`), so a look that wakes up after the sleep sends nothing. Holds.
+f. The page assumes the board's `ask_to_ms` is 10 s (budget 6 s, hard 8.5 s). The setting is
+   allowed from 1 s; the page never reads it. With a lower value the page's `to` regularly crosses
+   the board's "No slot was named" pause, and the board still takes it (README "while the same card
+   still lies flat"): the platform tilts while the page says "take the card off" (guard 21's
+   case). MINOR until someone lowers it; the board should say the value in its `status`.
+
+
+=====================================================================================
+9. Decision path, camera frame to `to <slot> <card>`: remarks
+=====================================================================================
+a. MINOR. Strict looks at the weakest character of the LAST look only (+page.svelte:450 lastRead,
+   name.ts secondOpinion). Look 1 at 0.5 and look 2 at 0.95 passes Strict. The README's "every
+   character was certain" reads as both looks; take the minimum over the looks that agreed.
+b. MINOR. "Two reads must agree" off: one look, the twin mark from one look, shown as a warning
+   only (+page.svelte:1037). For an unattended 3,000-card run this switch should not exist with
+   the real machine.
+c. Twin rule, "same drawer" shortcut (+page.svelte:465-474): sound for the drawer. Side effects:
+   the log's price and id are those of the printing that was read (value totals can be off by the
+   difference between the twins), and 5c.
+d. The name check cannot speak against the same card in another set (329 printings, see 4). A
+   misread of the three set letters into another real set with the same number would pass name
+   check and Strict (Strict's look-alikes are digit pairs only, cards.ts LOOKALIKE). Two looks
+   make that unlikely; it is not counted anywhere in the README's table of guards.
+e. agreeingLook (session.ts, end): sound. Looks without a thumb count as still; the camera path
+   always has one.
+
+
+=====================================================================================
+10. Page against firmware version (service worker)
+=====================================================================================
+At HEAD there is no check at all: a cached page of this morning would talk to tonight's firmware
+and silently not understand the lines that changed (the gone-card question, RESTARTED, the
+`| run` suffix).
+In the working tree someone is adding `proto <n>` (link.ts PROTO, session.ts boardProto) while
+this review runs. As it stands there: the board is to print `proto <n>` in front of `sorter:` in
+every `status`; a board that does not say it "is taken as it is". Weak points:
+- It fails OPEN: no line = no check. The line is an ordinary one (not in ble_logic.h:59), so it
+  is among the first thrown away, and every firmware older than the line passes.
+- start() does not wait for the answer; resume() and Resume after "Connect again" are not checked
+  (boardProto is set back to null at reconnect, null = fine).
+- It protects only pages that already contain the check. The stale page in the phone's cache
+  today does not.
+- The firmware does not print the line yet (nothing in firmware/src).
+
+Smallest design that fails closed and also stops a page from before the check:
+  page   first line after `paired` (or after connect on a cable):   hello <P>
+  board  answers with a PRIORITY line:                               proto <B>
+  board  until a `hello` with P == B came ON THIS CONNECTION it refuses `sort ...` and `resume`
+         from the phone with
+           Not started: the page speaks wording <P or "none">, this firmware <B>. Load the page
+           anew while the phone has internet (or update the firmware).
+         ("Not started" is parsed as a refusal by every page version since today, and shown.)
+  page   `proto <B>` with B != PROTO: no Start, no Resume, no take-over, the sentence on the screen.
+         No `proto` line 2 s after `hello` on a real link: same block, with "the machine's firmware
+         is older than this page".
+  USB console typing is not affected (the rule is for lines that came from the phone).
+Firmware must print: `proto <B>` (add "proto " to the priority list), and the "Not started: the
+page speaks wording ..." refusal. Bump B and PROTO together whenever a line in the table "For the
+phone" changes.
+
+Service worker itself: cache-first within a version, the new one waits: fine. One gap, MINOR:
+`activate` deletes the older caches (service-worker.ts:43-49). If tab B presses "Reload now"
+while tab A is in a run, A's version loses its cache; anything A has not loaded yet (a route
+chunk, the models after a reader failure, see 11c) then comes from the network, which the phone
+at the machine may not have.
+
+
+=====================================================================================
+11. Code quality where it threatens correctness
+=====================================================================================
+a. No `any` in src/ outside tests. Unchecked parses: JSON.parse of `inventory-v1` is trusted after
+   two shallow checks (+page.svelte:209); `run-open-v1` is spread into entries without a shape
+   check (session.ts:692-712): a stored object from an older page version restores entries with
+   missing fields. Give both a version number inside the object.
+b. Wording patterns on the board's text, each a silent change of behaviour when the firmware
+   rewords (it did three times today):
+     session.ts:529   /did not leave|was leaving|is gone from the platform/     -> finding 1
+     session.ts:1079  /The card is gone from the platform/                       auto-resume
+     session.ts:1112  /is NOT counted any more/                                   takes a count back
+     session.ts:1122  /: (Stopped|Paused on request)\.$/                         keeps the page's reason
+     session.ts:1157  /^Nothing is paused/        session.ts:1203  /the run is paused/
+     session.ts:777   /back on the stack/i        +page.svelte:904  /Paused on request|is full/
+     words.ts pauseKind  /No card reached the platform|The feeder stopped|no card came/
+   link.ts:162 (the list of refusals) is the same kind. None is checked against the firmware in
+   `npm test`; only CROSS=1 does, for the lines its storms happen to produce.
+   The patterns that take a count back or auto-resume should be replaced by fields the board
+   sends (as `card undone` replaced the text once).
+c. Memory over 3,000 cards: one scratch canvas, tensors disposed, the board log capped at 300
+   lines, entries per run (3,000 x a few scans per line: fine). Two full pictures are kept
+   (lastSeen, lastRead). The session log only grows (8c). A reader failure sets `cache = null`
+   (browser.ts:88) without releasing the ONNX session: each failure leaks one session and the
+   next card waits for the models to load again, longer than 8.5 s, so the machine stops with
+   "reading took too long" until loading is done. STALL, self-healing.
+d. Time limits: budget 6 s, hard 8.5 s against an assumed 10 s (8f). The witness call is outside
+   the hard timer (session.ts:1357-1364): a name-band read that hangs is only ended by the board's
+   own pause. Harmless (nothing is sent after it), but the page shows "looking" for 10 s.
+
+
+=====================================================================================
+12. Tests: what today's behaviour is really tested against
+=====================================================================================
+Only against the app's own pretend machine (mock.ts): all of session.test, review*, round5,
+drawers, order, simulate. The mock's "moved before the gate" pause has other words than the
+firmware's and never the "no sensor sees the card" branch; it sends lines in print order with
+random lateness, not the board's two queues (priority overtakes ordinary, systematically).
+Only against rendered text (Arial): the twin mark (mark.test, the twins sweep), the list word
+(listword sweep). Against the real firmware: session.cross.test.ts, skipped unless CROSS=1.
+Not tested at all: everything in routes/run/+page.svelte that is not plain display: pile(),
+expectedNow(), book() after a reload, settle(), freeze(), the Start dialog, the pass select,
+listWord() (which lines reach singleOut), sameDrawer(). e2e runs it with the pretend camera, where
+the stack check is switched off.
+
+Five tests that still pass with a plausible bug present:
+1. order.test.ts:159 "a card is missing from the stack: the next unsure card is NOT taken".
+   Its witness stub (:108-113) knows the truth and answers only when neighbours[0] is the true
+   card. Delete the whole neighbour loop in expect.ts:89-96 and it still passes.
+2. sequence.test.ts:19 "gives its word only after several". It asserts take('h') === true after
+   one sure read (finding 4(1)); a bug that never withdraws trust after takes is the tested
+   behaviour.
+3. words.test.ts:19 "names buttons and drawers, never a console command". The board's sentences
+   are typed into the test. If the firmware rewords one (as today), the replace patterns stop
+   matching, console wording reaches the owner, the test is green.
+4. session.round5.test.ts (the 40 x 40 storm) and review3.test.ts "no fallen card is lost": green
+   with finding 1 and finding 2 present, because the mock never says those lines in that order.
+5. mark.test.ts:75 "never says absent for a card with a mark": rendered Arial at set spacing.
+   The README's own table shows real print is set wider (no-mark cards up to room 1.29, above the
+   "present" limit 1.1 for room; only ink and the reader's own "" keep them from "present").
+   A limit that is wrong for real cards passes.
+Also: passes.test.ts plays runPasses(), which gathers by its own code; no test starts pass N
+twice or skips one (finding 5). drawers.test.ts:79 "emptied all" proves the counts go to 0, not
+that they should (finding 6).
+
+
+=====================================================================================
+What I ran
+=====================================================================================
+  nice -n 10 npx vitest run src/lib/run/review6 --maxWorkers=1     5 expected fail (5 of 5)
+  the same five with `it` in place of `it.fails` (temporary copy, removed): each fails on its
+  last assertion.
+  nice -n 10 npx vitest run src/lib/run src/lib/link src/lib/sort --maxWorkers=1
+      18 files passed, 1 skipped (cross); 227 tests passed, 5 expected fail (these), 40 skipped.
+  npm run check: 437 files, 0 errors, 0 warnings.
+  The WHOLE suite (`npm test`) was NOT seen green by me. I started it on one core; the computer
+  was under heavy load from other work (load average 15 to 34), and after 25 minutes it had
+  finished two files only, both with time-outs: reader/mark.test.ts (the real-photo test hit its
+  300 s limit) and reader/geometry.test.ts (5 tests over 5 s, at 6.6 to 11.6 s). Neither file
+  imports anything this review added, and I read both as time-outs under load, but that is a
+  reading, not a result: run `npm test` once on a quiet machine. I stopped that run (and a second
+  copy I had started by mistake) myself.
+Not run: the cross-test (CROSS=1), the e2e script, anything on a phone or a board.
+Files added: src/lib/run/review6.test.ts, this file. Nothing else was changed.
+
+After writing the above I looked through REVIEW.txt for overlap. Its emulator list (item 8, "Checks
+during the tilt ... 'The card moved before the gate opened' ... not in the mock. They only add
+PAUSED texts, which the page shows as they are") names the line of finding 1 and judges it
+harmless; that is the judgement finding 1 contradicts. L6 there (reload of the running tab) is
+fixed; 10's cache remark is what is left of it. I found none of the other findings in it.
